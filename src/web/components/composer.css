@@ -1,6 +1,32 @@
+.chat-bottom .composer {
+  padding: 12px 10px 8px;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.chat-bottom .composer:focus-within {
+  border-color: var(--border-composer-focus);
+  box-shadow: 0 0 0 1px var(--color-border-tertiary);
+}
+
+.composer-tools .button-ghost {
+  border-radius: var(--control-radius);
+}
+
+.composer-tools .send-button {
+  border-radius: var(--radius-full);
+  box-shadow: none;
+}
+
+@container (max-width: 620px) {
+  .chat-bottom .composer {
+    padding: 8px;
+  }
+}
+
 .composer-attachments {
   gap: 6px;
-  padding: 0 4px 12px;
+  padding: 0 4px 8px;
 }
 
 .composer-file {
@@ -12,7 +38,7 @@
   max-width: 100%;
   min-height: 36px;
   overflow: hidden;
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border-tertiary);
   border-radius: var(--control-radius);
   background: var(--color-bg-subtle);
   color: var(--color-text);
