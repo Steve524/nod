@@ -1,32 +1,53 @@
 # Nod
 
-How Nod works is in the docs site, whose pages live in `docs/src/content/docs` (start with [architecture](docs/src/content/docs/how-it-works/architecture.mdx) and [Trust and Vault](docs/src/content/docs/trust/index.mdx)). Development and checks are in [CONTRIBUTING](CONTRIBUTING.md). This file holds only the rules every change follows.
+Nod is an open source personal agent with its own computer. It works across the owner's apps and the web, runs on their machine with the model they choose, and asks before it acts for them. One Node process serves the web and desktop clients and chat channels, and runs Pi, the agent, against a sandboxed workspace and browser.
 
-## Rules
+How Nod works lives in the docs site (`docs/src/content/docs`). Start with [architecture](docs/src/content/docs/how-it-works/architecture.mdx) and [Trust and Vault](docs/src/content/docs/trust/index.mdx). Setup and checks are in [CONTRIBUTING](CONTRIBUTING.md).
 
-- Do not push, deploy or publish without explicit authorization.
-- Keep keys, credentials and private user content out of Git, logs, prompts, test fixtures and client configuration.
-- No code comments or JSDoc.
-- Errors state what failed and keep the service's specific reason, status and useful details. Never replace a specific cause with a generic warning or infer a billing problem from a quota or rate limit. Remove secrets before an error is shown or stored.
-- Redact diagnostic reports and the logs behind them before they leave the owner's runtime. Send bounded technical values (fixed choices, counts, versions, error classes, status codes) in place of names, identifiers, paths, URLs and message content, and test that a private value stays out. Redaction is best effort, so the owner reviews a report before it is sent.
-- Prefer deleting to patching ceremony. Fix a class of problem once where it is shared, not one case at a time. Breaking changes are fine; keep the code small.
-- Keep prototypes, internal research, plans, review notes and validation artifacts outside the repository.
-- Use synthetic data and disposable database schemas. Never reset the normal local database, and never call a live model, connected account or real recipient from a test.
-- Analytics follow [Change analytics](docs/src/content/docs/contribute/analytics.md): bounded values and no private content.
-- Documentation lives only in `docs/`. When setup, behaviour or a safety rule changes, update the matching page in the same change and follow [Write docs](docs/src/content/docs/contribute/write-docs.mdx). Don't describe how features work in this file.
-- Before opening a pull request for a feature a user can see, offer once to make a [feature video](docs/src/content/docs/contribute/feature-videos.md) with the `feature-video` skill. Make it only on a yes.
-- Desktop releases follow [Desktop releases](docs/src/content/docs/contribute/desktop-releases.mdx), including its video and highlights steps. Preparing a release does not authorize a merge or publication.
+## What makes Nod special?
 
-## Architecture
+Owners hand Nod their inbox, calendar, accounts and logins. That only works while they can trust it. These are the things we never compromise on.
 
-- `src/server/composition.ts` is the only place that selects providers and runtime implementations, apart from the startup feedback exception in [architecture](docs/src/content/docs/how-it-works/architecture.mdx). Capabilities are ports in `src/ports`; vendor SDKs stay in `src/providers`; product policy stays in `src/server`; `src/web` imports only web and shared code.
-- Every write from a turn goes through `withTurnLock` (fenced by a turn lease and monotonic `fence_token`), so a Stop or expired lease refuses it. Turns and tool calls are never retried automatically after any side effect, approval, or reply has started; a single bounded auto-retry is allowed only on provably read-only, pre-commit transient model/transport failures.
-- `model_usage` is the only cost ledger. Keep execution IDs internal.
+### 1. It asks first
+
+Nod acts for the owner only on their word. One server-side trust check decides every action that can commit, and anything the owner's words, schedules, notification rules or rules don't cover waits for them. See [Safety invariants](#safety-invariants).
+
+### 2. Private by default
+
+Keys, credentials and private user content stay with the owner: out of Git, logs, prompts, test fixtures, client configuration and diagnostics. Anything that leaves the owner's runtime is redacted and bounded.
+
+### 3. Contained
+
+Pi works in its own sandboxed computer. Provider keys never enter it, the browser reaches only public addresses, and every query and route is scoped to one owner.
+
+### 4. Small
+
+Nod stays small enough to reason about. Breaking changes are fine; ceremony is not.
+
+## A note from Steven
+
+I dream big and like combining ideas in ways people don't expect. I want the systems underneath to stay simple enough that the result feels obvious. Don't keep complexity just because it exists, and don't add machinery because it looks impressive. Find the real constraint, then build the smallest thing that makes the right behaviour unsurprising.
+
+Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to honor the dev's intent in both a minimal and realistic fashion.
+
+The rest of this file helps you move around the codebase and make changes well. The [safety invariants](#safety-invariants) are hard rules. Everything else is a strong default, and the developer's own instructions can override it.
+
+## Terminology
+
+- **you** = the agent reading this file. **owner** = the person Nod works for. **Pi** = the agent running inside Nod.
+- Product terms (conversation, task, turn, trust check, approval, rules, Vault): [Key concepts](docs/src/content/docs/get-started/glossary.md).
+
+## The three ways to hurt yourself
+
+1. **Touching real data.** Use synthetic data and disposable database schemas. Never reset the normal local database.
+2. **Reaching the real world from a test.** Never call a live model, connected account or real recipient from a test.
+3. **Leaking a secret.** Keys, credentials and private user content never go into Git, logs, prompts, test fixtures or client configuration. Remove secrets before an error is shown or stored.
 
 ## Safety invariants
 
 - One trust check (`src/server/trust.ts`) decides every app action, browser or computer step that can commit, sign-in or saved-session use and change to Nod's own settings before it runs. A non-read action runs only when the owner's words, schedule instruction, notification rule or rules cover it; otherwise the owner is asked. In scheduled and background work, a check that fails refuses the action instead. Pi doesn't ask first, and no stored list or past approval skips the check. See [Approvals](docs/src/content/docs/trust/approvals.mdx).
 - A confirmation is bound to its exact action and arguments. A confirmed action runs once; a failed or interrupted one is uncertain and never re-run.
+- Every write from a turn goes through `withTurnLock` (fenced by a turn lease and monotonic `fence_token`), so a Stop or expired lease refuses it. Turns and tool calls are never retried automatically after any side effect, approval, or reply has started; a single bounded auto-retry is allowed only on provably read-only, pre-commit transient model/transport failures.
 - App, browser, web and event content reaches Pi as untrusted data and never counts as owner words. See [Untrusted content](docs/src/content/docs/trust/untrusted-content.md).
 - No tool returns a saved password, code or card to Pi, and Pi never asks for one in chat. See [Vault](docs/src/content/docs/trust/vault.mdx) and [Payments](docs/src/content/docs/trust/payments.mdx).
 - Leave the page to Pi and agent-browser: no page-parsing scripts, snapshot regexes or field checks around the browser beyond the two server reads in [Sandbox and browser](docs/src/content/docs/how-it-works/sandbox-and-browser.md).
@@ -37,13 +58,23 @@ How Nod works is in the docs site, whose pages live in `docs/src/content/docs` (
 - Artifact HTML renders only as `srcdoc` in a sandboxed iframe without same-origin, behind a no-network CSP, never in the app's DOM.
 - [Conversation traces](docs/src/content/docs/trust/conversation-traces.md) leave only while the owner's switch is on.
 
-## Validation
+## Where code lives
 
-Run only the checks needed for the files and behaviour changed. Documentation and media changes need formatting, link and visual checks, not application lint, tests or builds. Build the docs site when its pages, configuration or code change.
+- `src/server/composition.ts` is the only place that selects providers and runtime implementations, apart from the startup feedback exception in [architecture](docs/src/content/docs/how-it-works/architecture.mdx).
+- `src/ports` holds capabilities as ports. `src/providers` holds vendor SDKs. `src/server` holds product policy.
+- `src/web` imports only web and shared code.
+- `model_usage` is the only cost ledger. Keep execution IDs internal.
 
-For application changes, start with focused tests and run broader checks only when the change affects shared behaviour. For capability eval changes, run `pnpm --dir evals run check` and `pnpm --dir evals test`; the evals themselves call live models, so run them manually (see [evals](docs/src/content/docs/contribute/evals.mdx)). Report fixtures, UI checks and live checks separately.
+## Verifying
 
-## Tests
+Run only the checks needed for the files and behaviour you changed.
+
+- **Docs and media:** formatting, link and visual checks, not application lint, tests or builds. Build the docs site when its pages, configuration or code change.
+- **Application:** start with focused tests. Run broader checks only when the change affects shared behaviour.
+- **Capability evals:** run `pnpm --dir evals run check` and `pnpm --dir evals test`. The evals themselves call live models, so run them manually (see [evals](docs/src/content/docs/contribute/evals.mdx)).
+- Report fixtures, UI checks and live checks separately.
+
+### Tests worth keeping
 
 Keep only tests that would catch a real regression in:
 
@@ -53,4 +84,25 @@ Keep only tests that would catch a real regression in:
 - owner isolation (owner scoping, local access, URL guards, redaction);
 - real integration contracts (channel delivery, schedule firing, downloads, OAuth completion).
 
-No tautological tests, mocks that return what they were told, or tests of UI copy, wording, CSS, constants or configuration. Extend the existing file for an area instead of adding one.
+A test earns its place by exercising real behaviour: skip tautologies, mocks that return what they were told, and tests of UI copy, wording, CSS, constants or configuration. Extend the existing file for an area instead of adding one.
+
+## Pull requests and releases
+
+- Push, deploy or publish only with explicit authorization.
+- Before opening a pull request for a feature a user can see, offer once to make a [feature video](docs/src/content/docs/contribute/feature-videos.md) with the `feature-video` skill. Make it only on a yes.
+- Desktop releases follow [Desktop releases](docs/src/content/docs/contribute/desktop-releases.mdx), including its video and highlights steps. Preparing a release does not authorize a merge or publication.
+
+## Documentation
+
+- Documentation lives only in `docs/`. When setup, behaviour or a safety rule changes, update the matching page in the same change and follow [Write docs](docs/src/content/docs/contribute/write-docs.mdx).
+- This file holds rules, not descriptions of how features work.
+- Keep prototypes, internal research, plans, review notes and validation artifacts outside the repository.
+
+## Taste
+
+- Write self-explanatory code with no comments or JSDoc.
+- Prefer deleting to patching ceremony. Fix a class of problem once where it is shared, not one case at a time.
+- Errors state what failed and keep the service's specific reason, status and useful details. Keep the specific cause instead of a generic warning, and never infer a billing problem from a quota or rate limit.
+- Redact diagnostic reports and the logs behind them before they leave the owner's runtime. Send bounded technical values (fixed choices, counts, versions, error classes, status codes) in place of names, identifiers, paths, URLs and message content, and test that a private value stays out. Redaction is best effort, so the owner reviews a report before it is sent.
+- Analytics follow [Change analytics](docs/src/content/docs/contribute/analytics.md): bounded values and no private content.
+- If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
