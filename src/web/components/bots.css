@@ -584,7 +584,6 @@
     position: fixed;
     inset: 0;
     z-index: 40;
-    display: block;
     padding: 0;
     border: 0;
     background: rgb(0 0 0 / 45%);
@@ -598,9 +597,6 @@
     height: 50px;
     padding: 0 12px;
   }
-  .chat-menu-button {
-    display: inline-flex;
-  }
   .chat-pill {
     max-width: calc(100% - 112px);
   }
@@ -611,22 +607,11 @@
     transform: translateY(-6px);
   }
 }
-
-.sidebar-scrim {
-  display: none;
-}
-
-.chat-menu-button {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-text-secondary);
+@media (min-width: 761px) {
+  .chat-top .chat-menu-button,
+  .sidebar-scrim {
+    display: none;
+  }
 }
 
 @keyframes bot-rise {
