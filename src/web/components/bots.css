@@ -670,6 +670,246 @@
     transform: translateY(-6px);
   }
 }
+
+.sidebar-scrim {
+  display: none;
+}
+
+.sidebar {
+  background: var(--color-bg-sidebar);
+  border-right: 1px solid var(--color-border-secondary);
+}
+
+.bot-brand,
+.bot-item {
+  min-height: 44px;
+  padding: 7px 9px;
+}
+
+.bot-foot-item {
+  height: 34px;
+  font-size: 13px;
+}
+
+.chat-top {
+  position: relative;
+  inset: auto;
+  justify-content: space-between;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--color-border-secondary);
+  background: var(--color-bg-page);
+  pointer-events: auto;
+}
+
+.chat-menu-button {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.chat-pill {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.chat-top-tools {
+  position: static;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.chat-surface .chat-page .conversation-scroll,
+:root[data-desktop='true'] .chat-surface .chat-page .conversation-scroll {
+  padding-top: 0;
+  mask-image: none;
+}
+
+@media (max-width: 760px) {
+  .sidebar,
+  .sidebar-rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    width: min(300px, calc(100vw - 48px));
+    height: 100dvh;
+    padding: 16px 12px;
+    border-right: 1px solid var(--color-border-secondary);
+    border-bottom: 0;
+    box-shadow: 12px 0 36px rgb(0 0 0 / 20%);
+    transform: translateX(0);
+    transition: transform 180ms ease;
+  }
+
+  .sidebar-rail {
+    transform: translateX(-105%);
+    box-shadow: none;
+    visibility: hidden;
+    transition:
+      transform 180ms ease,
+      visibility 0s 180ms;
+  }
+
+  .sidebar-rail :is(.bot-brand, .bot-item) {
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    margin-inline: 0;
+    padding: 7px 9px;
+  }
+
+  .sidebar-rail :is(.bot-meta, .bot-foot-item span, .bot-foot-update span) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: nowrap;
+  }
+
+  .sidebar-rail :is(.bot-brand, .bot-item) > .bot-dot {
+    position: static;
+    width: 6px;
+    height: 6px;
+    box-shadow: none;
+  }
+
+  .sidebar-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: rgb(0 0 0 / 45%);
+    opacity: 1;
+    transition: opacity 180ms ease;
+  }
+
+  .sidebar-rail + .sidebar-scrim {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .bot-nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .bot-top {
+    order: 0;
+    margin: 0 0 4px;
+  }
+
+  .bot-brand .bot-meta,
+  .bot-foot-item span,
+  .bot-foot-update span {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: nowrap;
+  }
+
+  .bot-brand > .bot-dot,
+  .bot-divider {
+    display: block;
+  }
+
+  .bot-scroll,
+  .bot-scroller {
+    display: flex;
+  }
+
+  .bot-list {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+
+  .bot-item {
+    width: 100%;
+    min-height: 44px;
+    padding: 7px 9px;
+    border-radius: 8px;
+  }
+
+  .bot-item .bot-sub {
+    display: block;
+  }
+
+  .bot-foot {
+    order: 0;
+    margin-top: auto;
+  }
+
+  .bot-foot-item,
+  .bot-foot-update {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0 10px;
+  }
+
+  .chat-top {
+    position: relative;
+    height: 50px;
+    padding: 0 12px;
+  }
+
+  .chat-menu-button {
+    display: inline-flex;
+  }
+
+  .chat-pill {
+    max-width: calc(100% - 112px);
+  }
+}
+@keyframes bot-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes bot-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes bot-avatar-in {
+  from {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+@keyframes bot-fade {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .bot-dot,
   .bot-fresh .bot-item,

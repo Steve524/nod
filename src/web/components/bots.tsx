@@ -22,6 +22,7 @@ import {
   Blocks,
   FileText,
   LoaderCircle,
+  Menu,
   Plus,
   Send,
   Settings,
@@ -526,6 +527,14 @@ export function ChatTop({
   const summary = bot ? bot.job || 'No job yet' : 'Your main assistant';
   return (
     <header className="chat-top">
+      <button
+        type="button"
+        className="chat-menu-button"
+        aria-label="Open sidebar"
+        onClick={() => window.dispatchEvent(new Event('nod:toggle-sidebar'))}
+      >
+        <Menu size={18} aria-hidden="true" />
+      </button>
       <h1 className="chat-pill-wrap">
         <button
           type="button"
