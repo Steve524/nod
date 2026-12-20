@@ -801,39 +801,20 @@ button.message-work:is(:hover, :focus-visible) {
   --message-background: var(--color-bg-subtle);
   flex: 0 1 auto;
   padding: 8px 16px;
+  border: 1px solid var(--color-border-secondary);
   border-radius: var(--chat-radius);
   background: var(--message-background);
   color: var(--color-text);
   overflow-x: auto;
 }
-.chat-page .message-assistant .message-row > .message-bubble {
-  width: 100%;
-  max-width: 100%;
-}
-.chat-page .message-assistant .message-bubble > .message-body {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.chat-page .message-content.bot-tone .message-body {
-  --message-background: transparent;
-}
 .chat-page .message-user .message-body {
-  --message-background: var(--color-bg-subtle);
-  padding: 8px 16px;
-  border: 1px solid var(--color-border-secondary);
-  color: var(--color-text);
+  --message-background: var(--color-bg-strong);
 }
 .chat-page .message-bubble {
   position: relative;
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: min(82%, 640px);
-}
-.chat-page .message-user .message-row > .message-bubble {
   max-width: min(82%, 640px);
 }
 .chat-page .message .message-text {
@@ -1026,10 +1007,7 @@ button.message-work:is(:hover, :focus-visible) {
     gap: 16px;
     padding-block: 16px 28px;
   }
-  .chat-page .message-user .message-bubble {
-    max-width: min(82%, 640px);
-  }
-  .chat-page .message-user .message-body {
+  .chat-page .message .message-body {
     padding-inline: 12px;
   }
   .task-cards {
