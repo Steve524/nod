@@ -71,6 +71,7 @@ Run only the checks needed for the files and behaviour you changed.
 
 - **Docs and media:** formatting, link and visual checks, not application lint, tests or builds. Build the docs site when its pages, configuration or code change.
 - **Application:** start with focused tests. Run broader checks only when the change affects shared behaviour.
+- **Web UI** (`src/web/**`): run `pnpm run check:ui`.
 - **Capability evals:** run `pnpm --dir evals run check` and `pnpm --dir evals test`. The evals themselves call live models, so run them manually (see [evals](docs/src/content/docs/contribute/evals.mdx)).
 - Report fixtures, UI checks and live checks separately.
 

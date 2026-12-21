@@ -4404,10 +4404,13 @@ test(
           await waitFor(settledThread);
           const created: string[] = [];
           const previousObserver = inspectObserver;
+          const scheduledPrompts = new Map<string, string>();
           const scheduleRuntime = createAgentRuntime({
             agent: {
               open: async (input) => {
                 const sessionAbort = new AbortController();
+                const turnPrompt = scheduledPrompts.get(input.turnId) ?? '';
+                let briefingRun = false;
                 return {
                   resumed: false,
                   abort() {
@@ -4415,6 +4418,25 @@ test(
                   },
                   dispose() {},
                   async prompt(instruction) {
+                    if (turnPrompt.startsWith('silent-brief-fixture')) {
+                      if (instruction.includes('You ended this scheduled run')) {
+                        if (turnPrompt.includes('follow-up auth')) {
+                          input.onEvent({ type: 'message_start' });
+                          input.onEvent({
+                            type: 'error',
+                            message: 'HTTP 401 Unauthorized',
+                            failure: { kind: 'authentication', status: 401 },
+                          });
+                          return;
+                        }
+                        if (turnPrompt.includes('follow-up limit'))
+                          throw new Error(spendingLimitReached);
+                      }
+                      input.onEvent({ type: 'message_start' });
+                      input.onEvent({ type: 'final', text: '' });
+                      input.onEvent({ type: 'message_end', status: 'succeeded' });
+                      return;
+                    }
                     if (instruction.includes('cache-warm-stalled-fixture')) {
                       for (let step = 0; step < 8; step++) {
                         await delay(50, undefined, { signal: sessionAbort.signal });
@@ -4472,6 +4494,7 @@ test(
                         });
                     }
                     if (instruction.includes('plain-text-briefing-fixture')) {
+                      briefingRun = true;
                       input.onEvent({ type: 'message_start' });
                       input.onEvent({
                         type: 'text_delta',
@@ -4484,7 +4507,7 @@ test(
                       input.onEvent({ type: 'message_end', status: 'succeeded' });
                       return;
                     }
-                    if (instruction.includes('You ended this scheduled run with plain text')) {
+                    if (briefingRun && instruction.includes('You ended this scheduled run')) {
                       input.onEvent({ type: 'message_start' });
                       input.onEvent({
                         type: 'text_delta',
@@ -4556,10 +4579,25 @@ test(
               context.prompt === 'plain-text-briefing-fixture' ||
               context.prompt === 'quiet-watch-schedule-fixture' ||
               context.prompt === 'cache-warm-stalled-fixture' ||
-              context.prompt === 'bounded-bash-long-fixture'
+              context.prompt === 'bounded-bash-long-fixture' ||
+              context.prompt.startsWith('silent-brief-fixture')
             ) {
               assert.equal(context.scheduledRun, true);
-              return scheduleRuntime.runTurn(context);
+              if (context.prompt.startsWith('silent-brief-fixture after action'))
+                await db.pool.query('UPDATE turns SET outside_action_at=now() WHERE id=$1', [
+                  context.turnId,
+                ]);
+              if (context.prompt === 'silent-brief-fixture after task')
+                await db.pool.query(
+                  "INSERT INTO tasks(id,owner_id,turn_id,title,done_when,now_text) VALUES($1,$2,$3,'Synthetic brief task','Synthetic result','Working')",
+                  [randomUUID(), ownerId, context.turnId],
+                );
+              scheduledPrompts.set(context.turnId, context.prompt);
+              try {
+                return await scheduleRuntime.runTurn(context);
+              } finally {
+                scheduledPrompts.delete(context.turnId);
+              }
             }
             if (context.prompt === 'transient-schedule-retry-fixture') {
               transientAttempts++;
@@ -4692,6 +4730,116 @@ test(
           await db.pool.query('UPDATE messages SET hidden_at=NULL WHERE id=$1', [
             briefingRun!.messageId,
           ]);
+
+          const silent = await enqueueScheduled('Silent brief', 'silent-brief-fixture');
+          const silentAfterAction = await enqueueScheduled(
+            'Silent brief after action',
+            'silent-brief-fixture after action',
+          );
+          const silentAfterTask = await enqueueScheduled(
+            'Silent brief after task',
+            'silent-brief-fixture after task',
+          );
+          await waitFor(settled(silent.turnId));
+          await waitFor(settled(silentAfterAction.turnId));
+          await waitFor(settled(silentAfterTask.turnId));
+          assert.equal(await turnStatus(silent.turnId), 'failed');
+          assert.equal(await turnStatus(silentAfterAction.turnId), 'succeeded');
+          assert.equal(await turnStatus(silentAfterTask.turnId), 'succeeded');
+          const silentMessages = async (turnId: string) =>
+            (
+              await db.pool.query(
+                "SELECT presentation FROM messages WHERE turn_id=$1 AND role='assistant'",
+                [turnId],
+              )
+            ).rows as Array<{ presentation: Record<string, unknown> | null }>;
+          await waitFor(async () => (await silentMessages(silent.turnId)).length === 1);
+          const [silentNotice] = await silentMessages(silent.turnId);
+          assert.equal(silentNotice?.presentation?.type, 'schedule-run');
+          assert.equal(silentNotice?.presentation?.scheduleId, silent.scheduleId);
+          assert.equal(silentNotice?.presentation?.outcome, 'failed');
+          assert.match(
+            String(silentNotice?.presentation?.reason),
+            /finished without sending a message/,
+          );
+          assert.deepEqual(await silentMessages(silentAfterAction.turnId), []);
+          assert.deepEqual(await silentMessages(silentAfterTask.turnId), []);
+          await waitFor(() =>
+            analyticsEvents.some(
+              (event) =>
+                event.event === 'turn_completed' &&
+                event.properties.run_id === analyticsRuns.get(silent.turnId),
+            ),
+          );
+          assert.equal(
+            analyticsEvents.find(
+              (event) =>
+                event.event === 'turn_completed' &&
+                event.properties.run_id === analyticsRuns.get(silent.turnId),
+            )?.properties.failure_reason,
+            'unknown',
+          );
+
+          const silentAuth = await enqueueScheduled(
+            'Silent brief auth failure',
+            'silent-brief-fixture follow-up auth',
+          );
+          const silentLimit = await enqueueScheduled(
+            'Silent brief spending limit',
+            'silent-brief-fixture follow-up limit',
+          );
+          const silentAfterActionAuth = await enqueueScheduled(
+            'Silent brief after action auth failure',
+            'silent-brief-fixture after action follow-up auth',
+          );
+          await waitFor(settled(silentAuth.turnId));
+          await waitFor(settled(silentLimit.turnId));
+          await waitFor(settled(silentAfterActionAuth.turnId));
+          assert.equal(await turnStatus(silentAuth.turnId), 'failed');
+          assert.equal(await turnStatus(silentLimit.turnId), 'failed');
+          assert.equal(await turnStatus(silentAfterActionAuth.turnId), 'succeeded');
+          await waitFor(async () => (await silentMessages(silentAuth.turnId)).length === 1);
+          await waitFor(async () => (await silentMessages(silentLimit.turnId)).length === 1);
+          const [silentAuthNotice] = await silentMessages(silentAuth.turnId);
+          assert.equal(silentAuthNotice?.presentation?.type, 'schedule-run');
+          assert.equal(silentAuthNotice?.presentation?.outcome, 'failed');
+          assert.equal(silentAuthNotice?.presentation?.link, 'models');
+          assert.match(String(silentAuthNotice?.presentation?.reason), /401/);
+          const [silentLimitNotice] = await silentMessages(silentLimit.turnId);
+          assert.equal(silentLimitNotice?.presentation?.type, 'schedule-run');
+          assert.equal(silentLimitNotice?.presentation?.outcome, 'failed');
+          assert.equal(silentLimitNotice?.presentation?.link, 'usage');
+          assert.deepEqual(await silentMessages(silentAfterActionAuth.turnId), []);
+          await waitFor(() =>
+            analyticsEvents.some(
+              (event) =>
+                event.event === 'turn_completed' &&
+                event.properties.run_id === analyticsRuns.get(silentAuth.turnId),
+            ),
+          );
+          assert.equal(
+            analyticsEvents.find(
+              (event) =>
+                event.event === 'turn_completed' &&
+                event.properties.run_id === analyticsRuns.get(silentAuth.turnId),
+            )?.properties.failure_reason,
+            'model',
+          );
+          await waitFor(() =>
+            analyticsEvents.some(
+              (event) =>
+                event.event === 'turn_completed' &&
+                event.properties.run_id === analyticsRuns.get(silentLimit.turnId),
+            ),
+          );
+          assert.equal(
+            analyticsEvents.find(
+              (event) =>
+                event.event === 'turn_completed' &&
+                event.properties.run_id === analyticsRuns.get(silentLimit.turnId),
+            )?.properties.failure_reason,
+            'spending_limit',
+          );
 
           const beforeAnalytics = analyticsEvents.length;
           const retried = await enqueueScheduled(
@@ -7714,6 +7862,165 @@ test(
           }
         },
       );
+      await t.test('a delivered task result ends its task done', async () => {
+        await waitFor(settledThread);
+        const run = dependencies.runTurn;
+        const settle = dependencies.settleTask;
+        let taskId: string | undefined;
+        try {
+          dependencies.settleTask = tasks.settle;
+          dependencies.runTurn = async (context) => {
+            if (!context.taskContext) {
+              await context.task!({
+                action: 'start',
+                title: 'Synthetic delivered task',
+                doneWhen: 'Synthetic result delivered',
+              });
+              return { status: 'succeeded' };
+            }
+            taskId = context.taskContext.id;
+            await context.reply('Synthetic delivered result');
+            return { status: 'succeeded' };
+          };
+          const submitted = await thread.submitUserMessage('Deliver a synthetic result');
+          await waitFor(settled(submitted.turnId));
+          await waitFor(async () => Boolean(taskId) && (await settledThread()));
+          const task = (await request('GET', '/api/tasks'))
+            .json<Task[]>()
+            .find((item) => item.id === taskId);
+          assert.equal(task?.status, 'done');
+          assert.equal(task?.result, 'Synthetic delivered result');
+        } finally {
+          dependencies.runTurn = run;
+          dependencies.settleTask = settle;
+          await waitFor(settledThread);
+        }
+      });
+      await t.test('a task turn settles by the files it shared', async () => {
+        await waitFor(settledThread);
+        const run = dependencies.runTurn;
+        const settle = dependencies.settleTask;
+        const opened = new Map<string, string>();
+        const taskTurns = new Map<string, string>();
+        const read = dependencies.readArtifact;
+        const spoken = new Map<string, string>();
+        try {
+          dependencies.settleTask = tasks.settle;
+          dependencies.readArtifact = async () => Buffer.from('Synthetic report');
+          dependencies.runTurn = async (context) => {
+            if (!context.taskContext) {
+              await context.task!({
+                action: 'start',
+                title: `Synthetic ${context.prompt}`,
+                doneWhen: 'Synthetic work finished',
+              });
+              return { status: 'succeeded' };
+            }
+            opened.set(context.taskContext.title, context.taskContext.id);
+            taskTurns.set(context.taskContext.id, context.turnId);
+            if (context.taskContext.title !== 'Synthetic silent task') {
+              const audio = await context.createAudio!('Synthetic spoken result');
+              spoken.set(context.taskContext.title, audio.name);
+            }
+            if (context.taskContext.title === 'Synthetic shared file') {
+              await context.publish('synthetic-report.txt', 'synthetic-report.txt');
+            }
+            return { status: 'succeeded' };
+          };
+          for (const prompt of ['shared file', 'spoken result', 'silent task']) {
+            const submitted = await thread.submitUserMessage(prompt);
+            await waitFor(settled(submitted.turnId));
+            await waitFor(async () => {
+              const id = opened.get(`Synthetic ${prompt}`);
+              return Boolean(id) && (await settled(taskTurns.get(id!)!)());
+            });
+          }
+          const outcome = async (title: string) =>
+            (
+              await db.pool.query(
+                `SELECT t.state,t.result,m.attachments FROM tasks t
+                 LEFT JOIN messages m ON m.id=t.finish_message_id WHERE t.id=$1`,
+                [opened.get(title)],
+              )
+            ).rows.map((row) => ({
+              state: row.state,
+              result: row.result,
+              files: (row.attachments ?? []).map((file: { name: string }) => file.name),
+            }))[0];
+          assert.deepEqual(await outcome('Synthetic shared file'), {
+            state: 'done',
+            result: 'synthetic-report.txt',
+            files: ['synthetic-report.txt'],
+          });
+          assert.deepEqual(await outcome('Synthetic spoken result'), {
+            state: 'done',
+            result: spoken.get('Synthetic spoken result'),
+            files: [spoken.get('Synthetic spoken result')],
+          });
+          assert.deepEqual(await outcome('Synthetic silent task'), {
+            state: 'done',
+            result: '',
+            files: [],
+          });
+        } finally {
+          dependencies.runTurn = run;
+          dependencies.readArtifact = read;
+          dependencies.settleTask = settle;
+          await waitFor(settledThread);
+        }
+      });
+      await t.test('a scheduled run settles its task by what it sent', async () => {
+        await waitFor(settledThread);
+        const run = dependencies.runTurn;
+        const settle = dependencies.settleTask;
+        const opened = new Map<string, string>();
+        try {
+          dependencies.settleTask = tasks.settle;
+          dependencies.runTurn = async (context) => {
+            const title = `Synthetic scheduled ${context.prompt}`;
+            const started = (await context.task!({
+              action: 'start',
+              title,
+              doneWhen: 'Synthetic run reported',
+            })) as { id: string };
+            opened.set(context.prompt, started.id);
+            if (context.prompt === 'delivered') await context.reply('Synthetic scheduled report');
+            if (context.prompt === 'quiet signal') await context.reply('NO_REPLY');
+            return { status: 'succeeded' };
+          };
+          for (const prompt of ['silent', 'quiet signal', 'delivered']) {
+            const turnId = await thread.enqueueTurn(prompt, {
+              source: 'schedule',
+              background: true,
+            });
+            await waitFor(settled(turnId));
+          }
+          await waitFor(settledThread);
+          const listed = (await request('GET', '/api/tasks')).json<Task[]>();
+          const outcome = (prompt: string) => {
+            const task = listed.find((item) => item.id === opened.get(prompt));
+            return { status: task?.status, result: task?.result ?? '' };
+          };
+          assert.deepEqual(outcome('silent'), { status: 'done', result: '' });
+          assert.deepEqual(outcome('quiet signal'), { status: 'done', result: '' });
+          assert.equal(
+            (
+              await db.pool.query('SELECT finish_message_id FROM tasks WHERE id=$1', [
+                opened.get('quiet signal'),
+              ])
+            ).rows[0].finish_message_id,
+            null,
+          );
+          assert.deepEqual(outcome('delivered'), {
+            status: 'done',
+            result: 'Synthetic scheduled report',
+          });
+        } finally {
+          dependencies.runTurn = run;
+          dependencies.settleTask = settle;
+          await waitFor(settledThread);
+        }
+      });
       await t.test(
         'parity P1-P4: client-server mention parity under Tiptap serialization, rename/archive, idempotency, and bounds',
         async () => {
