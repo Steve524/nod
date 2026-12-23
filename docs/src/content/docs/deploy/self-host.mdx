@@ -181,6 +181,15 @@ The app's local assistant is separate. Connecting does not migrate its data. To 
 
 Model and app connections run on the server too. Use addresses the server can reach; `localhost` inside a Docker installation refers to its server container, not the device running the client. For ChatGPT subscription sign-in, follow the [remote callback instructions](/connect/models/#connect-a-service).
 
+## Add Nod to your phone's home screen
+
+Nod's web app installs on a phone with its own icon and opens without browser bars. Your phone must reach Nod over HTTPS, through [public HTTPS](#add-public-https) or a private network such as Tailscale.
+
+- **iPhone:** Open your Nod address in Safari. Select **Share**, then **Add to Home Screen**. If you see **Open as Web App**, keep it on. Select **Add**.
+- **Android:** Open your Nod address in Chrome. Open the three-dot menu and select **Add to Home screen**, then **Install**.
+
+Open Nod from its new icon. If it asks for the server token, enter it again: a home screen app can keep its own sign-in, separate from the browser. Nod needs a connection to your server and doesn't work offline.
+
 ## Connect apps on the server
 
 Open **Apps** and select **Connect**. For apps connected through Composio, Nod opens a sign-in page at your configured `NOD_PUBLIC_URL`. Select **Continue to** and the app's name, such as **Continue to Gmail**, and finish authorization in the window it opens. Keep the first page open until the connection finishes. Allow popups for Nod if your browser blocks the sign-in window.
