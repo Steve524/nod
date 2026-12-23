@@ -54,6 +54,7 @@ import {
   defaultEffort,
   defaultModel,
   memoryModels,
+  supportsFast,
 } from '../shared/model-defaults.ts';
 import { createDatabaseModelStore, type ModelRecord, type ModelState } from './model-store.ts';
 import { analyticsModel, snapshotAnalytics, type CaptureAnalytics } from './analytics.ts';
@@ -82,6 +83,7 @@ export const modelSelectionInput = z
     connectionId: z.uuid(),
     modelId: z.string().min(1).max(200),
     effort: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
+    fast: z.boolean().optional(),
   })
   .strict();
 class ConnectionError extends ModelRequestError {
@@ -883,6 +885,13 @@ export function createModelService(options: {
       effort: lighterEffort(definition.choice.efforts, defaultEffort(definition.choice)),
     };
   }
+  function checkFast(row: ModelRecord, { choice }: ModelDefinition) {
+    if (!supportsFast(row.provider, row.method, choice))
+      throw Object.assign(
+        new ConnectionError(`${choice.name} has no fast mode on this connection.`),
+        { statusCode: 400 },
+      );
+  }
   function textChoice(
     connections: ModelRecord[],
     value: ModelSelection,
@@ -895,6 +904,7 @@ export function createModelService(options: {
       throw Object.assign(new ConnectionError('Choose an available text model and effort.'), {
         statusCode: 400,
       });
+    if (value.fast) checkFast(row, definition);
     return { row, definition };
   }
   function routeState(value: ModelRoute | null | undefined) {
@@ -1546,6 +1556,10 @@ export function createModelService(options: {
         throw new ConnectionError(
           `Open ${appPages['/settings/models']}. Connect a service and choose a model.`,
         );
+      if (origin.kind !== 'chat' && work.selection.fast) {
+        const { fast: _, ...standard } = work.selection;
+        work.selection = standard;
+      }
       if (work.follows === 'chat' || work.follows === 'light') return work;
       const row = rows.find((item) => item.id === work.selection.connectionId);
       const definition = row?.models.find((model) => model.choice.id === work.selection.modelId);
@@ -1562,8 +1576,12 @@ export function createModelService(options: {
       auxiliary = false,
     ): Promise<ModelAccess[]> {
       const primary = await service.resolve(auxiliary, choice);
+      const fast =
+        !auxiliary &&
+        choice?.fast &&
+        supportsFast(primary.provider, primary.method, primary.definition.choice);
       return [
-        primary,
+        fast ? { ...primary, fast } : primary,
         ...usableBackups(primary.connectionId, primary.definition.choice.id).map(
           ({ row, definition, item }): ModelAccess => ({
             connectionId: row.id,
@@ -1650,6 +1668,7 @@ export function createModelService(options: {
             ...(issue ? { issue } : {}),
             models: models.map((model) => ({
               ...model.choice,
+              ...(supportsFast(provider, method, model.choice) ? { fast: true } : {}),
               pricing: modelPricing(model),
               ...(model.choice.audio
                 ? { textModelName: textCompanion({ provider, method, models })?.choice.name }
@@ -1783,7 +1802,8 @@ export function createModelService(options: {
       });
     },
     async select(input: ModelSelection, actor: SettingActor = 'owner', client?: PoolClient) {
-      const value = modelSelectionInput.parse(input);
+      const { fast, ...choice } = modelSelectionInput.parse(input);
+      let value: ModelSelection = choice;
       checked = undefined;
       const capture = snapshotAnalytics(analytics);
       const changed = await store.change(
@@ -1794,6 +1814,7 @@ export function createModelService(options: {
             row.models.find((item) => item.choice.id === value.modelId);
           if (!row || !model || !model.choice.efforts.includes(value.effort))
             throw new ConnectionError('Choose an available model and effort.');
+          if (fast) checkFast(row, model);
           if (model.choice.audio && !textCompanion(row)) throw missingTextCompanion();
           const changed = {
             model:
@@ -1801,6 +1822,10 @@ export function createModelService(options: {
               state.selection?.modelId !== value.modelId,
             effort: state.selection?.effort !== value.effort,
           };
+          value =
+            (fast ?? (!changed.model && state.selection?.fast))
+              ? { ...choice, fast: true }
+              : choice;
           state.selection = value;
           state.selectionSet = true;
           return changed;

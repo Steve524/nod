@@ -56,6 +56,36 @@ export const memoryModels: Partial<Record<ModelProvider, string>> = {
   radius: 'cheap',
 };
 
+const fastModels: Partial<Record<ModelProvider, string[]>> = {
+  openai: [
+    'gpt-6.3-astra',
+    'gpt-6.2-astra',
+    'gpt-6.2-sol',
+    'gpt-6.1-sol',
+    'gpt-6.1-terra',
+    'gpt-6-astra',
+    'gpt-6-sol',
+    'gpt-6-luna',
+    'gpt-5.6-sol',
+    'gpt-5.6-terra',
+    'gpt-5.6-luna',
+    'gpt-5.5',
+    'gpt-5.4',
+  ],
+  anthropic: ['claude-fable-5-2', 'claude-opus-5-5'],
+};
+
+export function supportsFast(
+  provider: ModelProvider,
+  method: ModelMethod,
+  model: Pick<ModelChoice, 'id' | 'fast'>,
+) {
+  if (method !== 'subscription') return !!fastModels[provider]?.includes(model.id);
+  return provider === 'anthropic' ? model.id === 'claude-opus-5-5' : !!model.fast;
+}
+
+export const fastPriceMultiplier = (modelId: string) => (modelId === 'gpt-5.5' ? 2.5 : 2);
+
 export function defaultModel(provider: ModelProvider, models: ModelChoice[], method?: ModelMethod) {
   if (provider === 'amazon-bedrock' && models.length > 1) return undefined;
   const newestOpus = models

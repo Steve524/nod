@@ -1,9 +1,8 @@
 .composer-editor {
-  min-height: 40px;
+  min-height: calc(2lh + 16px);
   max-height: 240px;
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding: 0 4px 8px;
+  padding: 8px;
   outline: none;
   color: var(--color-text);
   font-size: var(--text-body);
@@ -51,7 +50,7 @@
 
 .composer-attachments {
   gap: 6px;
-  padding: 0 4px 12px;
+  padding: 4px 4px 8px;
 }
 
 .composer-file {

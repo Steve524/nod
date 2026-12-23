@@ -848,10 +848,10 @@ select.input {
   position: relative;
   z-index: 3;
   border: 1px solid var(--color-border-secondary);
-  border-radius: 24px;
+  border-radius: 16px;
   background: var(--color-bg-raised);
   box-shadow: var(--shadow-composer);
-  padding: 12px;
+  padding: 8px;
   transition:
     border-color 200ms ease,
     box-shadow 200ms ease;

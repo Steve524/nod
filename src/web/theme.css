@@ -119,7 +119,7 @@
   --text-title: 32px;
   --page-inline: clamp(24px, 4vw, 48px);
   --page-width: 1184px;
-  --chat-width: 880px;
+  --chat-width: 800px;
   --chat-action-size: 32px;
   --chat-action-gap: 4px;
   --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);

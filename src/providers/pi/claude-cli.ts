@@ -1135,7 +1135,10 @@ export function createClaudeCodeFetch(
       writeFileSync(join(directory, 'system.md'), system);
       writeFileSync(
         join(directory, 'settings.json'),
-        JSON.stringify({ env: { CLAUDE_CODE_EXTRA_BODY: JSON.stringify(extra) } }),
+        JSON.stringify({
+          env: { CLAUDE_CODE_EXTRA_BODY: JSON.stringify(extra) },
+          ...(body.speed === 'fast' ? { fastMode: true } : {}),
+        }),
       );
       let mcpConfig: Record<string, unknown> = { mcpServers: {} };
       if (tools.length) {

@@ -4,7 +4,7 @@ import { Progress } from '@base-ui/react/progress';
 import type { SpeechVoice } from '../../shared/speech';
 import { Check, ChevronDown, Download, LoaderCircle, Play, RefreshCw, Square } from '../ui/icons';
 import { ActionMenuItem, ActionMenuPopup, useActionMenu } from '../ui/action-menu';
-import { ModelProviderLogo } from './models';
+import { ModelProviderLogo } from './model-provider-logo';
 import { Button, SearchField } from '../ui/ui';
 
 export const voiceProviderNames = {

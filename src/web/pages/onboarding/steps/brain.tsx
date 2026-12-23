@@ -18,12 +18,8 @@ import {
   usesServerAddress,
 } from '../../../../shared/models';
 import { Button, Input, Notice, SearchField } from '../../../ui/ui';
-import {
-  CloudKeyFields,
-  ModelKeyHelp,
-  ModelPicker,
-  ModelProviderLogo,
-} from '../../../components/models';
+import { CloudKeyFields, ModelKeyHelp, ModelPicker } from '../../../components/models';
+import { ModelProviderLogo } from '../../../components/model-provider-logo';
 import {
   keyConnection,
   keySettingsReady,

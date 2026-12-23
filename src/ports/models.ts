@@ -81,6 +81,7 @@ export interface ModelAccess {
   method: ModelMethod;
   definition: ModelDefinition;
   effort: ModelEffort;
+  fast?: boolean;
   textModel?: { definition: ModelDefinition; effort: ModelEffort };
   read(): Promise<ModelCredential | undefined>;
   reserve?(

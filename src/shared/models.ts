@@ -50,6 +50,16 @@ export type ModelMethod = 'api_key' | 'subscription' | 'oauth';
 export type SignInModelProvider = 'openai' | 'anthropic' | 'openrouter';
 export type ModelEffort = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
+export const effortNames: Record<ModelEffort, string> = {
+  off: 'Off',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+};
+
 export const openAIRegions = {
   global: 'Global',
   eu: 'Europe (EEA + Switzerland)',
@@ -92,6 +102,7 @@ export interface ModelChoice {
   efforts: ModelEffort[];
   images: boolean;
   audio?: boolean;
+  fast?: boolean;
   textModelName?: string;
   contextWindow: number;
   pricing?: ModelPricing | 'variable';
@@ -112,6 +123,7 @@ export interface ModelSelection {
   connectionId: string;
   modelId: string;
   effort: ModelEffort;
+  fast?: boolean;
 }
 
 export type ModelLane = 'schedule';
