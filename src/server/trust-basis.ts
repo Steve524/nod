@@ -28,7 +28,10 @@ export interface TrustWords {
   userRules?: string;
 }
 
-export function trustDecision(words: TrustWords) {
+export function trustDecision(
+  words: TrustWords & { action?: { name: string; arguments?: Record<string, unknown> } },
+) {
+  const read = readAllowed(words.action?.name ?? '', words.action?.arguments ?? {});
   const sources = new Map<string, string>();
   words.userMessages?.forEach(({ text, canAuthorize }, index) => {
     if (canAuthorize !== false) sources.set(`message:${index}`, text);
@@ -57,10 +60,14 @@ export function trustDecision(words: TrustWords) {
             },
           ]
         : []),
-      {
-        value: 'read',
-        description: 'The action only reads or prepares, and no owner rule requires asking.',
-      },
+      ...(read
+        ? [
+            {
+              value: 'read',
+              description: 'The action only reads or prepares, and no owner rule requires asking.',
+            },
+          ]
+        : []),
       ...Array.from(sources, ([value]) => ({
         value,
         description: value.startsWith('message:')
@@ -71,12 +78,13 @@ export function trustDecision(words: TrustWords) {
   };
   return {
     question,
+    read,
     result(answer: unknown): unknown {
       if (!answer || typeof answer !== 'object') return undefined;
       const value = (answer as { trust?: unknown }).trust;
       const details = 'probability' in answer ? { decision: answer } : {};
       if (value === 'ask') return { run: false, ...details };
-      if (value === 'read') return { run: true, because: 'read', ...details };
+      if (value === 'read' && read) return { run: true, because: 'read', ...details };
       if (value === 'rule' && words.userRules) return { run: false, rule: true, ...details };
       const quote = typeof value === 'string' ? sources.get(value) : undefined;
       return quote ? { run: true, because: quote, source: value, ...details } : undefined;
@@ -119,6 +127,10 @@ function isOpenAction(name: string, args: Record<string, unknown>) {
   );
 }
 
+export function readAllowed(name: string, args: Record<string, unknown>) {
+  return !isOpenAction(name, args) && !ownSettings.has(name);
+}
+
 function rulesAllowed(name: string, args: Record<string, unknown>) {
   return (
     name !== 'NOD_bug_report_send' &&
@@ -137,11 +149,10 @@ export function validTrustSources(
 ): string[] {
   const name = words.action?.name ?? '';
   const args = words.action?.arguments ?? {};
-  const opens = isOpenAction(name, args);
   const settings = ownSettings.has(name);
   const replaces = Boolean(options?.replacesInstruction);
   const sources: string[] = [];
-  if (!replaces && !opens && !settings) sources.push('read');
+  if (!replaces && readAllowed(name, args)) sources.push('read');
   words.userMessages?.forEach((entry, index) => {
     if (entry.id && entry.canAuthorize !== false && entry.text.trim())
       sources.push(`message:${index}`);
@@ -198,15 +209,14 @@ export function evaluateTrustBasis(
   if (!cited) return { basis: undefined, reason: 'missing_source' };
   const name = words.action?.name ?? '';
   const args = words.action?.arguments ?? {};
-  const opens = isOpenAction(name, args);
   const settings = ownSettings.has(name);
   const replaces = Boolean(options?.replacesInstruction);
   const quote = (text: string) => text.slice(0, 300);
   if (cited === 'read') {
     if (replaces) return { basis: undefined, reason: 'replacement_requires_message' };
-    return opens || settings
-      ? { basis: undefined, reason: 'read_disallowed' }
-      : { basis: { kind: 'read' } };
+    return readAllowed(name, args)
+      ? { basis: { kind: 'read' } }
+      : { basis: undefined, reason: 'read_disallowed' };
   }
   const message = /^message:(0|[1-9]\d*)$/.exec(cited);
   if (message) {

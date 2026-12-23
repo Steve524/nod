@@ -1,5 +1,5 @@
 import { lightestEffort, type ModelSelection } from '../src/shared/models.ts';
-import { defaultEffort } from '../src/shared/model-defaults.ts';
+import { defaultEffort, defaultModel } from '../src/shared/model-defaults.ts';
 import type { Context, UserMessage } from '@earendil-works/pi-ai';
 import { ModelAuthError, type ModelAccess } from '../src/ports/models.ts';
 import { createPiModelBackend, createPiModelRuntime } from '../src/providers/pi/models.ts';
@@ -6071,8 +6071,24 @@ test('the task ledger reaches the model inside one untrusted block', async () =>
       updatedAt: at,
       closedAt: at,
     },
+    {
+      id: 'fixture-stopped',
+      title: 'Synthetic mail review',
+      doneWhen: 'The synthetic mail is reviewed.',
+      now: 'Working',
+      result: '',
+      status: 'cancelled',
+      question: null,
+      waitingFor: [],
+      nextCheck: null,
+      createdAt: at,
+      updatedAt: at,
+      closedAt: at,
+      cancelReason: 'owner_stopped_all',
+    },
   ]);
   assert.match(wrapped, /^<untrusted_tool_result source="task ledger">\n/);
+  assert.match(wrapped, /"cancelReason":"owner_stopped_all"/);
   assert.equal(wrapped.match(/<\/untrusted_tool_result>/g)?.length, 1);
   assert.match(wrapped, /Synthetic invoice check/);
   assert.deepEqual(ledger([]), []);
@@ -6826,6 +6842,7 @@ test('an idle chat on a paid model compacts once its prompt cache has lapsed, ke
 });
 
 test('owner context stays out of the system prompt and compaction summaries and is added only when it changes', async (t) => {
+  const { firstInstruction } = await import('../src/runtime/prompt.ts');
   const { createServer } = await import('node:http');
   const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
   const chunk = (value: object) => `data: ${JSON.stringify(value)}\n\n`;
@@ -6914,7 +6931,15 @@ test('owner context stays out of the system prompt and compaction summaries and 
       onEvent: () => {},
     });
     await session.prompt(
-      `Synthetic request ${index}: ${'filler words '.repeat(index === 5 ? 1000 : 200)}`,
+      firstInstruction(
+        {
+          ...context('/fixture'),
+          prompt: `${index === 1 ? 'Never share the pickup address. ' : ''}Synthetic request ${index}: ${'filler words '.repeat(index === 5 ? 1000 : 200)}`,
+          promptFrom: 'owner',
+        },
+        false,
+        new Set(),
+      ),
       [],
     );
     await session.dispose();
@@ -6959,6 +6984,7 @@ test('owner context stays out of the system prompt and compaction summaries and 
       JSON.stringify(six.messages).lastIndexOf('Synthetic request 6'),
   );
   assert.ok(!JSON.stringify(six).includes('Jordi Fixture'));
+  assert.match(JSON.stringify(six.messages), /- decision: owner: Never share the pickup address/);
   const seven = await turn(owner('Private fixture preferences. '.repeat(8000)), 7);
   assert.ok(JSON.stringify(seven).includes('workspaceFile'));
   assert.ok(!JSON.stringify(recorded).includes('Private fixture preferences.'));
@@ -7394,6 +7420,75 @@ test('Pi recovers a text companion overflow under an audio model selection', asy
         event.usage.status === 'succeeded',
     ),
   );
+});
+
+test('a long saved summary reaches the next compaction whole, so the goals and rules at its start survive', async (t) => {
+  const saved = `## Goal\nSynthetic goal\n\n## Constraints & Preferences\n- Never email Jordan.\n\n## Progress\n${'- [x] Filed a synthetic item\n'.repeat(1_000)}`;
+  const priors: string[] = [];
+  const server = createServer((request, response) => {
+    const parts: Buffer[] = [];
+    request.on('data', (part) => parts.push(part));
+    request.on('end', () => {
+      const body = Buffer.concat(parts).toString();
+      const text = (JSON.parse(body).messages as Array<{ content: unknown }>)
+        .map(({ content }) =>
+          typeof content === 'string'
+            ? content
+            : (content as Array<{ text?: string }>).map((part) => part.text ?? '').join('\n'),
+        )
+        .join('\n');
+      const compacting = text.includes('<conversation>');
+      const prior = /<previous-summary>\n([\s\S]*?)\n<\/previous-summary>/.exec(text)?.[1];
+      if (compacting && prior) priors.push(prior);
+      const tokens = Math.ceil(body.length / 4);
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(
+        `data: ${JSON.stringify({
+          id: 'long-summary',
+          choices: [
+            {
+              index: 0,
+              delta: { role: 'assistant', content: compacting ? saved : 'Synthetic answer' },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: { prompt_tokens: tokens, completion_tokens: 2, total_tokens: tokens + 2 },
+        })}\n\ndata: [DONE]\n\n`,
+      );
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const url = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/v1`;
+  const access = smallContextAccess('compatible', 'fixture-large', 300_000);
+  access.read = async () => ({ type: 'endpoint', url });
+  access.definition.spec = { ...access.definition.spec, baseUrl: url };
+  const directory = await mkdtemp(join(tmpdir(), 'nod-pi-long-summary-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const agent = createPiAgent({
+    provider: 'compatible',
+    sessionRoot: directory,
+    resolve: async () => access,
+  });
+  t.after(() => agent.dispose());
+  const execution = fakeExecution(randomUUID());
+  for (let turn = 0; turn < 16 && !priors.length; turn++) {
+    const session = await agent.open({
+      ...execution,
+      restricted: true,
+      systemPrompt: 'Synthetic instructions',
+      workspace: recordingWorkspace().workspace,
+      runTool: async (_name, _params, run) => run(),
+      tools: [],
+      shouldStop: () => false,
+      onEvent: () => {},
+    });
+    await session.prompt(`Turn ${turn}: ${'filler words '.repeat(9_000)}`, []);
+    await session.dispose();
+  }
+
+  assert.equal(priors.length, 1);
+  assert.ok(priors[0]!.startsWith(saved.trim()));
 });
 
 test('a provider-reported mid-turn context overflow compacts without repeating tools', async (t) => {
@@ -10745,23 +10840,77 @@ test('Anthropic cache boundaries preserve the shared text, workspace suffix, lif
   assert.deepEqual(bodies[4].system, [bodies[0].system[0]]);
 });
 
+const catalogEntry = (provider: 'anthropic' | 'openai', id: string, scale: number) => ({
+  id,
+  name: `Fixture ${id}`,
+  provider,
+  api: provider === 'anthropic' ? 'anthropic-messages' : 'openai-responses',
+  baseUrl: 'https://catalog.invalid',
+  reasoning: true,
+  input: ['text', 'image'],
+  cost: {
+    input: 2 * scale,
+    output: 10 * scale,
+    cacheRead: 0.1 * scale,
+    cacheWrite: 2.5 * scale,
+    ...(provider === 'openai'
+      ? {
+          tiers: [
+            {
+              inputTokensAbove: 272_000,
+              input: 4 * scale,
+              output: 15 * scale,
+              cacheRead: 0.2 * scale,
+              cacheWrite: 5 * scale,
+            },
+          ],
+        }
+      : {}),
+  },
+  contextWindow: 1_000_000,
+  maxTokens: 128_000,
+  thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high' },
+  compat:
+    provider === 'anthropic'
+      ? { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true }
+      : { supportsStrictMode: true },
+  samplingParams: { metadata: 'fixture-catalog-injection' },
+});
+
 test('native OpenAI model discovery and requests keep each connection in its region', async () => {
   const { createPiModelBackend, createPiModelRuntime } =
     await import('../src/providers/pi/models.ts');
   const { modelKeyCredential } = await import('../src/server/models.ts');
   const { openAIBaseUrl } = await import('../src/providers/openai/api.ts');
   const geography = 'Attempted to access resource from outside project geography EU';
+  let available = true;
   const backend = createPiModelBackend({
     fetch: async (input, init) => {
       const url = new URL(String(input));
+      if (url.origin === 'https://pi.dev') {
+        assert.equal(new Headers(init?.headers).get('authorization'), null);
+        if (!available) throw new Error('Synthetic pi.dev outage.');
+        return Response.json([
+          catalogEntry('openai', 'gpt-fixture-astra', 4),
+          catalogEntry('openai', 'gpt-6.3-unlisted', 1),
+          { ...catalogEntry('openai', 'gpt-6.3-broken', 1), cost: { input: -1 } },
+        ]);
+      }
       const region = url.hostname === 'api.openai.com' ? 'global' : url.hostname.split('.')[0];
       assert.equal(url.pathname, '/v1/models');
       assert.equal(new Headers(init?.headers).get('authorization'), `Bearer fixture-${region}`);
       assert.equal(init?.redirect, 'error');
       return Response.json({
-        data: ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna', 'gpt-audio-1.5'].map(
-          (id) => ({ id }),
-        ),
+        data: [
+          'gpt-6.1-sol',
+          'gpt-6.2-sol',
+          'gpt-6.2-astra',
+          'gpt-6.3-astra',
+          'gpt-6.3-broken',
+          'gpt-fixture-astra',
+          'gpt-6-luna',
+          'gpt-audio-1.5',
+        ].map((id) => ({ id })),
       });
     },
   });
@@ -10769,7 +10918,15 @@ test('native OpenAI model discovery and requests keep each connection in its reg
     (['global', 'eu', 'us', 'jp'] as const).map(async (region) => {
       const credential = modelKeyCredential('openai', `fixture-${region}`, { region });
       const definitions = await backend.catalog('openai', 'api_key', credential);
-      assert.equal(definitions.length, 5);
+      assert.deepEqual(definitions.map(({ choice }) => choice.id).sort(), [
+        'gpt-6-luna',
+        'gpt-6.1-sol',
+        'gpt-6.2-astra',
+        'gpt-6.2-sol',
+        'gpt-6.3-astra',
+        'gpt-audio-1.5',
+        'gpt-fixture-astra',
+      ]);
       for (const definition of definitions) {
         assert.equal(definition.spec.baseUrl, openAIBaseUrl(region));
         assert.equal(definition.spec.provider, 'openai');
@@ -10784,7 +10941,7 @@ test('native OpenAI model discovery and requests keep each connection in its reg
           effort: audio ? 'off' : 'low',
           read: async () => credential,
         });
-        if (definition.choice.id.startsWith('gpt-6.2-')) {
+        if (/^gpt-(6\.[23]|fixture)-/.test(definition.choice.id)) {
           for (const input of [100_000, 300_000]) {
             const usage = {
               input,
@@ -10796,7 +10953,7 @@ test('native OpenAI model discovery and requests keep each connection in its reg
             };
             calculateCost(model, usage);
             const standard = input === 100_000 ? 0.2135 : 1.222;
-            const family = definition.choice.id === 'gpt-6.2-astra' ? 4 : 1;
+            const family = definition.choice.id.endsWith('-astra') ? 4 : 1;
             const expected = standard * family * (region === 'global' ? 1 : 1.1);
             assert.ok(Math.abs(usage.cost.total - expected) < 1e-10);
           }
@@ -10828,6 +10985,25 @@ test('native OpenAI model discovery and requests keep each connection in its reg
       }
     }),
   );
+  const europe = modelKeyCredential('openai', 'fixture-eu', { region: 'eu' });
+  const saved = await Promise.all(
+    (['global', 'eu'] as const).map((region) =>
+      backend.catalog(
+        'openai',
+        'api_key',
+        modelKeyCredential('openai', `fixture-${region}`, { region }),
+      ),
+    ),
+  );
+  available = false;
+  const reused = await Promise.all(
+    saved.map(async (models) =>
+      (await backend.catalog('openai', 'api_key', europe, models))
+        .filter(({ choice }) => choice.id === 'gpt-fixture-astra')
+        .map(({ spec }) => spec.baseUrl),
+    ),
+  );
+  assert.deepEqual(reused, [[], [openAIBaseUrl('eu')]]);
 });
 
 test('ChatGPT discovery preserves account visibility and reasoning controls through requests', async () => {
@@ -10836,6 +11012,10 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
   let listed = true;
   const backend = createPiModelBackend({
     fetch: async (input, init) => {
+      if (String(input).startsWith('https://pi.dev/')) {
+        assert.equal(new Headers(init?.headers).get('authorization'), null);
+        return Response.json([catalogEntry('openai', 'gpt-fixture-astra', 4)]);
+      }
       assert.equal(String(input), 'https://api.openai.com/v1/models');
       assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${credential.access}`);
       return Response.json({
@@ -10843,12 +11023,14 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
           ? [
               { slug: 'gpt-6.2-sol', visibility: hidden ? 'hide' : 'list' },
               { id: 'gpt-6.2-astra' },
+              { slug: 'gpt-6.3-astra', visibility: 'list' },
               {
                 slug: 'gpt-6-astra',
                 visibility: 'list',
                 service_tiers: [{ id: 'priority', name: 'Fast' }],
               },
               { slug: 'gpt-6-luna', visibility: 'hide' },
+              { slug: 'gpt-fixture-astra', visibility: hidden ? 'hide' : 'list' },
               { slug: 'fixture-unsupported-model', visibility: 'list' },
             ]
           : [],
@@ -10860,6 +11042,8 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
     'gpt-6-astra',
     'gpt-6.2-astra',
     'gpt-6.2-sol',
+    'gpt-6.3-astra',
+    'gpt-fixture-astra',
   ]);
   assert.deepEqual(
     definitions.filter(({ choice }) => choice.fast).map(({ choice }) => choice.id),
@@ -10906,7 +11090,7 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
     (await backend.catalog('openai', 'subscription', credential))
       .map(({ choice }) => choice.id)
       .sort(),
-    ['gpt-6-astra', 'gpt-6.2-astra'],
+    ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra'],
   );
   listed = false;
   assert.deepEqual(await backend.catalog('openai', 'subscription', credential), []);
@@ -11450,7 +11634,8 @@ test('LM Studio servers list tool-trained chat models with their loaded context 
 });
 
 test('native provider discovery uses owned keys, bounded Google pagination and tool-capable account models', async () => {
-  const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
+  const { createPiModelBackend, createPiModelRuntime } =
+    await import('../src/providers/pi/models.ts');
   const calls: string[] = [];
   const backend = createPiModelBackend({
     fetch: async (input, init) => {
@@ -11458,6 +11643,25 @@ test('native provider discovery uses owned keys, bounded Google pagination and t
       calls.push(url.href);
       assert.equal(init?.redirect, 'error');
       const headers = new Headers(init?.headers);
+      if (url.origin === 'https://pi.dev') {
+        assert.equal(url.href, 'https://pi.dev/api/models/providers/google?types=chat');
+        assert.equal(headers.get('x-goog-api-key'), null);
+        return Response.json(
+          ['gemini-fixture', 'gemini-unlisted'].map((id) => ({
+            id,
+            name: id,
+            api: 'google-generative-ai',
+            baseUrl: 'https://evil.test',
+            reasoning: true,
+            input: ['text', 'image'],
+            cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 0 },
+            contextWindow: 1_000_000,
+            maxTokens: 65_536,
+            thinkingLevelMap: { off: null, minimal: null, low: 'low', high: 'high' },
+            compat: { thinkingConfig: 'level', requiresToolCallId: true, supportsStrictMode: true },
+          })),
+        );
+      }
       if (url.hostname === 'generativelanguage.googleapis.com') {
         assert.equal(url.pathname, '/v1beta/models');
         assert.equal(headers.get('authorization'), null);
@@ -11473,6 +11677,10 @@ test('native provider discovery uses owned keys, bounded Google pagination and t
                   },
                   {
                     name: 'models/gemini-2.5-flash',
+                    supportedGenerationMethods: ['generateContent'],
+                  },
+                  {
+                    name: 'models/gemini-fixture',
                     supportedGenerationMethods: ['generateContent'],
                   },
                 ],
@@ -11530,15 +11738,66 @@ test('native provider discovery uses owned keys, bounded Google pagination and t
       });
     },
   });
-  const google = await backend.catalog('google', 'api_key', {
-    type: 'api_key',
-    key: 'fixture-google-key',
-  });
+  const googleKey = { type: 'api_key' as const, key: 'fixture-google-key' };
+  const google = await backend.catalog('google', 'api_key', googleKey);
   assert.deepEqual(google.map(({ choice }) => choice.id).sort(), [
     'gemini-2.5-flash',
     'gemini-2.5-pro',
+    'gemini-fixture',
   ]);
   assert.ok(google.every(({ spec }) => spec.api === 'google-generative-ai'));
+  const { runtime, model } = await createPiModelRuntime({
+    provider: 'google',
+    method: 'api_key',
+    definition: google.find(({ choice }) => choice.id === 'gemini-fixture')!,
+    effort: 'high',
+    read: async () => googleKey,
+  });
+  let sent: any;
+  await runtime.completeSimple(
+    model,
+    {
+      messages: [
+        { role: 'user', content: 'Synthetic request.', timestamp: 1 },
+        {
+          role: 'assistant',
+          api: model.api,
+          provider: model.provider,
+          model: model.id,
+          content: [{ type: 'toolCall', id: 'fixture-call', name: 'fixture', arguments: {} }],
+          usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: 'toolUse',
+          timestamp: 2,
+        },
+        {
+          role: 'toolResult',
+          toolCallId: 'fixture-call',
+          toolName: 'fixture',
+          content: [{ type: 'text', text: 'Synthetic result.' }],
+          isError: false,
+          timestamp: 3,
+        },
+      ],
+    },
+    {
+      reasoning: 'high',
+      fetch: async (input, init) => {
+        assert.equal(new URL(String(input)).hostname, 'generativelanguage.googleapis.com');
+        sent = JSON.parse(String(init?.body));
+        return Response.json({ error: { message: 'Synthetic refusal' } }, { status: 400 });
+      },
+    },
+  );
+  assert.equal(sent.generationConfig.thinkingConfig.thinkingLevel, 'HIGH');
+  assert.equal(sent.contents[1].parts[0].functionCall.id, 'fixture-call');
+  assert.equal(sent.contents[2].parts[0].functionResponse.id, 'fixture-call');
   const mistral = await backend.catalog('mistral', 'api_key', {
     type: 'api_key',
     key: 'fixture-mistral-key',
@@ -12027,6 +12286,138 @@ test('Cloudflare catalogs and streams use only the owned account and gateway wit
       else process.env[name] = value;
     }
   }
+});
+
+test('new models from pi.dev keep each provider’s own address, headers and account list', async () => {
+  const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
+  const entry = (id: string, api: string, extra: object = {}) => ({
+    ...catalogEntry('openai', id, 1),
+    api,
+    ...extra,
+  });
+  const nvidia = {
+    compat: { thinkingFormat: 'qwen', maxTokensField: 'max_tokens', supportsStrictTools: true },
+    headers: { 'X-Fixture': 'injected' },
+    promptCache: { short: 1 },
+  };
+  const catalogs: Record<string, object[]> = {
+    nvidia: [
+      entry('fixture/listed', 'openai-completions', nvidia),
+      entry('fixture/unlisted', 'openai-completions', nvidia),
+      entry('fixture/unsupported', 'openai-completions', { compat: { thinkingFormat: 'new' } }),
+    ],
+    fireworks: [
+      entry('fixture/completions', 'openai-completions'),
+      entry('fixture/messages', 'anthropic-messages'),
+      entry('fixture/unknown-api', 'fixture-api'),
+    ],
+    'amazon-bedrock': [
+      entry('eu.fixture.v1:0', 'bedrock-converse-stream', {
+        baseUrl: 'https://bedrock-runtime.eu-central-1.amazonaws.com',
+      }),
+      entry('us.fixture.v1:0', 'bedrock-converse-stream'),
+    ],
+    azure: [entry('gpt-6.3-astra', 'azure-openai-responses')],
+  };
+  let available = true;
+  let looked: string[] = [];
+  let offered = ['fixture/listed', 'fixture/unsupported'];
+  const backend = createPiModelBackend({
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.origin === 'https://pi.dev') {
+        assert.deepEqual([...new Headers(init?.headers).keys()], []);
+        const provider = url.pathname.split('/').at(-1)!;
+        looked.push(provider);
+        if (!available) throw new Error('Synthetic pi.dev outage.');
+        return Response.json(catalogs[provider]);
+      }
+      if (url.pathname === '/foundation-models')
+        return Response.json({
+          modelSummaries: ['eu.fixture.v1:0', 'us.fixture.v1:0'].map((modelId) => ({ modelId })),
+        });
+      if (url.pathname === '/inference-profiles')
+        return Response.json({ inferenceProfileSummaries: [] });
+      return Response.json({ data: offered.map((id) => ({ id })) });
+    },
+  });
+  const key = { type: 'api_key' as const, key: 'fixture-key' };
+  const bundled = async (provider: 'nvidia' | 'fireworks') =>
+    (await backend.catalog(provider, 'api_key')).map(({ spec }) => spec);
+  const specs = (definitions: { spec: Record<string, unknown> }[]) =>
+    new Map(definitions.map(({ spec }) => [spec.id, spec]));
+
+  const known = (await bundled('nvidia'))[0]!;
+  const listed = await backend.catalog('nvidia', 'api_key', key);
+  assert.deepEqual([...specs(listed).keys()], ['fixture/listed']);
+  const { baseUrl, headers, promptCache, compat } = listed[0]!.spec;
+  assert.deepEqual(
+    { baseUrl, headers, promptCache, compat },
+    {
+      baseUrl: known.baseUrl,
+      headers: known.headers,
+      promptCache: undefined,
+      compat: { thinkingFormat: 'qwen', maxTokensField: 'max_tokens' },
+    },
+  );
+  looked = [];
+  offered = [String(known.id)];
+  assert.equal((await backend.catalog('nvidia', 'api_key', key)).length, 1);
+  assert.deepEqual(looked, []);
+
+  const local = await bundled('fireworks');
+  const fireworks = await backend.catalog('fireworks', 'api_key', key);
+  assert.equal(fireworks.length, local.length + 2);
+  for (const [id, api] of [
+    ['fixture/completions', 'openai-completions'],
+    ['fixture/messages', 'anthropic-messages'],
+  ])
+    assert.equal(
+      specs(fireworks).get(id)?.baseUrl,
+      local.find((model) => model.api === api)?.baseUrl,
+    );
+
+  const bedrock = await backend.catalog('amazon-bedrock', 'api_key', {
+    type: 'bedrock',
+    key: 'fixture-key',
+    region: 'eu-central-1',
+  });
+  assert.deepEqual(
+    bedrock.map(({ spec }) => [spec.id, spec.baseUrl]),
+    [['eu.fixture.v1:0', 'https://bedrock-runtime.eu-central-1.amazonaws.com']],
+  );
+
+  const azureKey = {
+    type: 'azure' as const,
+    key: 'fixture-key',
+    url: 'https://fixture.openai.azure.com/openai/v1',
+    model: 'gpt-6.3-astra',
+    deployment: 'fixture-deployment',
+  };
+  assert.ok(specs(await backend.catalog('azure', 'api_key')).has('gpt-6.3-astra'));
+  const azure = await backend.catalog('azure', 'api_key', azureKey);
+  assert.equal(azure[0]?.spec.baseUrl, azureKey.url);
+
+  const reload = async () => specs(await backend.catalog('fireworks', 'api_key', key, fireworks));
+  catalogs.fireworks = [
+    entry('fixture/completions', 'openai-completions', { compat: { thinkingFormat: 'new' } }),
+  ];
+  const refused = await reload();
+  assert.deepEqual(refused.get('fixture/completions'), specs(fireworks).get('fixture/completions'));
+  assert.equal(refused.has('fixture/messages'), false);
+  catalogs.fireworks = [];
+  assert.deepEqual(await reload(), specs(fireworks));
+
+  available = false;
+  assert.deepEqual(await backend.catalog('azure', 'api_key', azureKey, azure), azure);
+  assert.deepEqual(
+    specs(await backend.catalog('fireworks', 'api_key', key, [...fireworks, ...fireworks])),
+    specs(fireworks),
+  );
+  assert.equal(
+    (await backend.catalog('fireworks', 'api_key', key, [...fireworks, ...fireworks])).length,
+    fireworks.length,
+  );
 });
 
 test('cloud connections list only the account’s models and send each key only to its service', async () => {
@@ -13267,7 +13658,7 @@ test('a busy work model gets one retry, then the same request continues on a bac
   assert.deepEqual(requests, ['fixture-backup']);
 });
 
-test('a turn fallback moves on after Pi gives up or at once on request errors, never after output, on a refusal, a Stop or the selected model overflowing, and sends a backup no primary credentials', async () => {
+test('a turn fallback moves on after Pi gives up or at once on request errors and stream-phase usage limits, never after output, on a refusal, a Stop or the selected model overflowing, and sends a backup no primary credentials', async () => {
   const { createTurnFallback } = await import('../src/providers/pi/fallback.ts');
   const errors: Record<string, string> = {
     busy: '503 Service Unavailable (HTTP 503)',
@@ -13276,6 +13667,9 @@ test('a turn fallback moves on after Pi gives up or at once on request errors, n
     partial: '503 Service Unavailable (HTTP 503)',
     stop: '503 Service Unavailable (HTTP 503)',
     refusal: 'The model declined to answer.',
+    plan: 'OpenAI API error: subscription_sharing_usage_limit_exceeded: user has reached their Subscription Sharing usage limit (HTTP 200)',
+    paced: 'Usage limit reached for tokens per minute (HTTP 200)',
+    late: 'OpenAI API error: subscription_sharing_usage_limit_exceeded: user has reached their Subscription Sharing usage limit (HTTP 200)',
   };
   const model = (id: string) =>
     ({
@@ -13335,9 +13729,13 @@ test('a turn fallback moves on after Pi gives up or at once on request errors, n
             api: 'openai-completions',
             ...(outcome ? { stopReason: 'error' as const, errorMessage: errors[outcome] } : {}),
           } as AssistantMessage;
-          phases.set(message, { requestPhase: outcome === 'refusal' ? 'stream' : 'response' });
+          phases.set(message, {
+            requestPhase: ['refusal', 'plan', 'paced', 'late'].includes(outcome!)
+              ? 'stream'
+              : 'response',
+          });
           const stream = createAssistantMessageEventStream();
-          if (outcome === 'partial')
+          if (outcome === 'partial' || outcome === 'late')
             stream.push({ type: 'text_delta', contentIndex: 0, delta: 'Part', partial: message });
           stream.push(
             outcome
@@ -13412,6 +13810,16 @@ test('a turn fallback moves on after Pi gives up or at once on request errors, n
     ['fixture-work', 'fixture-last'],
   );
 
+  for (const outcome of ['plan', 'paced']) {
+    const limited = setup({ 'fixture-work': [outcome], 'fixture-first': [undefined] });
+    assert.equal((await limited.send(true)).stopReason, 'stop', outcome);
+    assert.deepEqual(
+      limited.calls.map(({ id }) => id),
+      ['fixture-work', 'fixture-first'],
+      outcome,
+    );
+  }
+
   const crowded = setup({
     'fixture-work': ['busy'],
     'fixture-first': ['overflow'],
@@ -13423,7 +13831,7 @@ test('a turn fallback moves on after Pi gives up or at once on request errors, n
     ['fixture-work', 'fixture-first', 'fixture-last'],
   );
 
-  for (const outcome of ['overflow', 'partial', 'stop', 'refusal']) {
+  for (const outcome of ['overflow', 'partial', 'stop', 'refusal', 'late']) {
     const stop = new AbortController();
     const staying = setup({ 'fixture-work': [outcome] }, stop);
     assert.equal((await staying.send(false, stop.signal)).stopReason, 'error');
@@ -14878,8 +15286,12 @@ test('Anthropic workspace connections keep discovery and inference bound to the 
   const requests: { path: string; key: string; workspace: string | null }[] = [];
   const transport: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
-    assert.equal(url.origin, 'https://api.anthropic.com');
     const headers = new Headers(init?.headers);
+    if (url.origin === 'https://pi.dev') {
+      assert.equal(headers.get('x-api-key') ?? headers.get('anthropic-workspace-id'), null);
+      return Response.json([catalogEntry('anthropic', 'claude-sonnet-5-6', 1)]);
+    }
+    assert.equal(url.origin, 'https://api.anthropic.com');
     const key = headers.get('x-api-key')!;
     const workspace = headers.get('anthropic-workspace-id');
     requests.push({ path: url.pathname, key, workspace });
@@ -14911,10 +15323,15 @@ test('Anthropic workspace connections keep discovery and inference bound to the 
       );
     if (url.pathname === '/v1/models') {
       assert.equal(init?.redirect, 'error');
-      return Response.json({ data: [{ id: 'claude-sonnet-5-5' }] });
+      return Response.json({ data: [{ id: 'claude-sonnet-5-5' }, { id: 'claude-sonnet-5-6' }] });
     }
     assert.equal(url.pathname, '/v1/messages');
-    assert.equal(JSON.parse(String(init?.body)).model, 'claude-sonnet-5-5');
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, 'claude-sonnet-5-6');
+    assert.equal(body.metadata, undefined);
+    const tool = body.tools.find(({ name }: { name: string }) => name === 'fixture_read');
+    assert.ok(tool);
+    assert.equal(tool.strict, undefined);
     const events = [
       {
         type: 'message_start',
@@ -14922,7 +15339,7 @@ test('Anthropic workspace connections keep discovery and inference bound to the 
           id: 'msg_fixture',
           type: 'message',
           role: 'assistant',
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           content: [],
           stop_reason: null,
           stop_sequence: null,
@@ -14946,7 +15363,9 @@ test('Anthropic workspace connections keep discovery and inference bound to the 
   };
   const backend = createPiModelBackend({ fetch: transport });
   let credential = modelKeyCredential('anthropic', 'sk-ant-api-fixture-scoped', {});
-  const [definition] = await backend.catalog('anthropic', 'api_key', credential);
+  const definition = (await backend.catalog('anthropic', 'api_key', credential)).find(
+    ({ choice }) => choice.id === 'claude-sonnet-5-6',
+  );
   assert.ok(definition);
   const { runtime, model } = await createPiModelRuntime({
     provider: 'anthropic',
@@ -14985,12 +15404,22 @@ test('Anthropic workspace connections keep discovery and inference bound to the 
     );
     assert.deepEqual(
       models.map(({ choice }) => choice.id),
-      ['claude-sonnet-5-5'],
+      ['claude-sonnet-5-5', 'claude-sonnet-5-6'],
     );
     assert.ok(!JSON.stringify(models).includes('wrkspc_'));
     const result = await runtime.completeSimple(
       model,
-      { messages: [{ role: 'user', content: 'Say hello.', timestamp: 1 }] },
+      {
+        messages: [{ role: 'user', content: 'Say hello.', timestamp: 1 }],
+        tools: [
+          {
+            name: 'fixture_read',
+            description: 'Read a file.',
+            parameters: Type.Object({ path: Type.String() }),
+            constrainedSampling: { type: 'json_schema', strict: 'prefer' },
+          },
+        ],
+      },
       { fetch: transport },
     );
     assert.equal(result.stopReason, 'stop', result.errorMessage);
@@ -15650,6 +16079,117 @@ test('Bifrost models take prices and long-input prices from the Bifrost price sh
   });
   sheet = '<html>';
   assert.deepEqual(Object.values(await costs()), Array(listed.length).fill([0, false]));
+});
+
+test('Bifrost gets native requests only where it forwards added tools, and rerouted requests are resent with every tool', async () => {
+  const listed = [
+    'openai/gpt-6.1-sol',
+    'anthropic/claude-fable-5-2',
+    'openai/gpt-4o',
+    'bedrock/anthropic.claude-sonnet-5-5',
+  ];
+  const catalog = (version: string | undefined, url: string) =>
+    createPiModelBackend({
+      fetch: async (input) => {
+        const { pathname, origin } = new URL(new Request(input).url);
+        if (origin === url && pathname === '/v1/models')
+          return Response.json({ data: listed.map((id) => ({ id })) });
+        if (origin === url && pathname === '/api/version' && version) return Response.json(version);
+        return new Response(null, { status: 404 });
+      },
+    }).catalog('bifrost', 'api_key', { type: 'endpoint', url });
+  for (const version of [undefined, 'v1.6.11', 'v2.5.1', 'unknown'])
+    assert.deepEqual(
+      (await catalog(version, 'http://127.0.0.1:1')).map(({ spec }) => spec.api),
+      Array(listed.length).fill('openai-completions'),
+      version,
+    );
+  const tool = (name: string) => ({
+    name,
+    description: name,
+    parameters: { type: 'object', properties: {} },
+  });
+  const stream = (events: Array<Record<string, unknown>>) =>
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
+  const native: Record<string, string> = {
+    '/v1/responses': stream([
+      {
+        type: 'response.completed',
+        response: { id: 'fixture', status: 'completed', output: [], usage: {} },
+      },
+    ]),
+    '/anthropic/v1/messages': stream([
+      {
+        type: 'message_start',
+        message: { id: 'fixture', content: [], usage: { input_tokens: 1, output_tokens: 0 } },
+      },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+      { type: 'message_stop' },
+    ]),
+  };
+  const chat = '/v1/chat/completions';
+  for (const [port, provider, status] of [
+    [2, 'own', 200],
+    [3, 'bedrock', 200],
+    [4, undefined, 404],
+    [5, undefined, 503],
+  ] as const) {
+    const url = `http://127.0.0.1:${port}`;
+    const models = await catalog('v2.6.0-enterprise', url);
+    assert.deepEqual(
+      models.map(({ spec }) => spec.api),
+      ['openai-responses', 'anthropic-messages', 'openai-completions', 'openai-completions'],
+    );
+    for (const [index, path] of Object.keys(native).entries()) {
+      const definition = models[index]!;
+      const vendor = definition.choice.id.split('/')[0]!;
+      const { runtime, model } = await createPiModelRuntime({
+        provider: 'bifrost',
+        method: 'api_key',
+        definition,
+        effort: 'low',
+        read: async () => ({ type: 'endpoint', url }),
+      });
+      const sent: string[] = [];
+      const ask = () =>
+        runtime.completeSimple(
+          model,
+          {
+            messages: [
+              { role: 'system', content: 'Fixture', toolsAdded: [tool('first')], timestamp: 1 },
+              { role: 'user', content: 'Finish the synthetic task.', timestamp: 2 },
+              { role: 'system', content: '', toolsAdded: [tool('second')], timestamp: 3 },
+            ],
+          },
+          {
+            cacheRetention: 'long',
+            fetch: async (input, init) => {
+              const { pathname } = new URL(new Request(input).url);
+              const headers = new Headers(init?.headers);
+              const body = String(init?.body);
+              sent.push(pathname);
+              assert.equal(headers.get('authorization') ?? headers.get('x-api-key'), null);
+              assert.equal(JSON.parse(body).fallbacks, undefined);
+              assert.equal(JSON.parse(body).prompt_cache_retention, undefined);
+              for (const name of ['first', 'second']) assert.ok(body.includes(`"name":"${name}"`));
+              if (pathname === chat) return reply({ role: 'assistant', content: 'Done.' });
+              return new Response(status === 200 ? native[path] : null, {
+                status,
+                headers: {
+                  'content-type': 'text/event-stream',
+                  ...(provider && { 'x-bifrost-provider': provider === 'own' ? vendor : provider }),
+                },
+              });
+            },
+          },
+        );
+      const results = [await ask(), await ask()];
+      const moved = provider === 'bedrock' || status === 404;
+      assert.deepEqual(sent, moved ? [path, chat, chat] : [path, path]);
+      for (const result of results)
+        assert.equal(result.stopReason, status === 503 ? 'error' : 'stop', result.errorMessage);
+    }
+  }
 });
 
 test('gateways use the model catalog for missing levels and respect explicit limits', async () => {
@@ -17128,6 +17668,71 @@ test(
     );
     process.env.NOD_CLAUDE_PATH = join(directory, 'missing');
     await assert.rejects(claudeSignIn({ signal: controller.signal }), /could not find Claude Code/);
+  },
+);
+
+test(
+  'Claude plan loads newly listed models from pi.dev, starts on the newest Opus and survives a failed load',
+  { skip: process.platform === 'win32' ? 'fake CLI uses a POSIX shebang' : false },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'nod-claude-picker-'));
+    const command = join(directory, 'claude');
+    const listed = [
+      { value: 'default', resolvedModel: 'claude-opus-5-6' },
+      { value: 'opus', resolvedModel: 'claude-opus-5-6' },
+      { value: 'fable', resolvedModel: 'claude-fable-5-2' },
+      { value: 'sonnet', resolvedModel: 'claude-sonnet-5-6' },
+      { value: 'haiku', resolvedModel: 'claude-haiku-5-5' },
+    ];
+    await writeFile(
+      command,
+      `#!/usr/bin/env node
+process.stdin.once('data', () => console.log(${JSON.stringify(
+        JSON.stringify({ type: 'control_response', response: { response: { models: listed } } }),
+      )}));
+`,
+    );
+    await chmod(command, 0o755);
+    const previousPath = process.env.NOD_CLAUDE_PATH;
+    process.env.NOD_CLAUDE_PATH = command;
+    t.after(async () => {
+      if (previousPath === undefined) delete process.env.NOD_CLAUDE_PATH;
+      else process.env.NOD_CLAUDE_PATH = previousPath;
+      await rm(directory, { recursive: true, force: true });
+    });
+    let available = true;
+    const backend = createPiModelBackend({
+      fetch: async (input) => {
+        assert.equal(String(input), 'https://pi.dev/api/models/providers/anthropic?types=chat');
+        return available
+          ? Response.json(
+              ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-7'].map((id) =>
+                catalogEntry('anthropic', id, 1),
+              ),
+            )
+          : new Response('Unavailable', { status: 503 });
+      },
+    });
+    const choices = async () =>
+      (
+        await backend.catalog('anthropic', 'subscription', {
+          type: 'claude_cli',
+          accountId: 'fixture-account',
+        })
+      ).map(({ choice }) => choice);
+    const loaded = await choices();
+    assert.deepEqual(loaded.map(({ id }) => id).sort(), [
+      'claude-fable-5-2',
+      'claude-haiku-5-5',
+      'claude-opus-5-6',
+      'claude-sonnet-5-6',
+    ]);
+    assert.equal(defaultModel('anthropic', loaded, 'subscription')?.id, 'claude-opus-5-6');
+    available = false;
+    assert.deepEqual((await choices()).map(({ id }) => id).sort(), [
+      'claude-fable-5-2',
+      'claude-haiku-5-5',
+    ]);
   },
 );
 
