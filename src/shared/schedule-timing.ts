@@ -1,3 +1,5 @@
+export const schedulePauseAfterFailures = 10;
+
 export type ScheduleFrequency = 'daily' | 'weekdays' | 'weekends' | 'weekly' | 'monthly' | 'custom';
 export const scheduleWeekDays = [
   'Sunday',

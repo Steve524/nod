@@ -6,6 +6,7 @@ import {
 
 export {
   readSchedule,
+  schedulePauseAfterFailures,
   scheduleWeekDays,
   type ScheduleFrequency,
 } from '../../shared/schedule-timing';

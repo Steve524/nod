@@ -20,11 +20,12 @@ import { usePageData } from '../hooks/use-page-data';
 import { api, errorMessage, requestAccountVersion } from '../lib/api';
 import { pageDataCache } from '../lib/page-data-cache';
 import { schedulesPath, uncertainScheduleMutation } from '../lib/schedule-reconciliation';
-import { scheduleDate, scheduleLabel } from '../lib/schedules';
+import { scheduleDate, scheduleLabel, schedulePauseAfterFailures } from '../lib/schedules';
 import { useDateFormat } from '../lib/date-format';
 import { DeletePlan } from '../components/delete-plan';
 import { LiveLine } from '../components/live-line';
 import { describeModelFailure } from '../../shared/model-quota';
+import { shorten } from '../../shared/text';
 import { ModelFailureInline } from '../components/model-failure';
 import { MessageText } from '../components/message';
 import { PauseSwitch, ScheduleEditor, useDirectChange } from '../components/plan-controls';
@@ -36,6 +37,19 @@ import './tasks.css';
 const instructionNotice = (
   <Notice>Nod needs a complete instruction. Select Edit schedule to review and save it.</Notice>
 );
+
+function PausedNotice({ error }: { error: string }) {
+  const reason = (describeModelFailure(error)?.sentence ?? shorten(error.trim(), 240)).replace(
+    /(?<![.!?…])$/,
+    '.',
+  );
+  return (
+    <Notice>
+      Nod paused this schedule after {schedulePauseAfterFailures} failed runs in a row. Last error:{' '}
+      {reason} When the cause is fixed, turn the schedule back on.
+    </Notice>
+  );
+}
 
 const focusMessage = (messageId: string) =>
   window.dispatchEvent(new CustomEvent('nod:focus-message', { detail: { messageId } }));
@@ -179,7 +193,9 @@ function useScheduleRunner(schedule: Schedule, activity: Activity[], onStart?: (
     ranOnce
       ? statusLabels[schedule.lastRun!.status]
       : !schedule.enabled
-        ? 'Paused'
+        ? schedule.pausedError
+          ? 'Paused by Nod'
+          : 'Paused'
         : schedule.kind === 'once'
           ? 'One time'
           : null,
@@ -353,6 +369,7 @@ export function ScheduleRow({
         </div>
       )}
       {schedule.needsInstruction && instructionNotice}
+      {schedule.pausedError && <PausedNotice error={schedule.pausedError} />}
       {runError && <Notice>{runError}</Notice>}
       {!onOpen && (
         <div
@@ -517,6 +534,7 @@ export function ScheduleDetail({
         </div>
       )}
       {schedule.needsInstruction && instructionNotice}
+      {schedule.pausedError && <PausedNotice error={schedule.pausedError} />}
       {runError && <Notice>{runError}</Notice>}
       <div className="schedule-detail-card">
         <div className="schedule-detail-row">

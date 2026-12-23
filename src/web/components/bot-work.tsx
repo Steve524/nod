@@ -112,7 +112,8 @@ function scheduleTiming(schedule: Schedule, dateFormat: ReturnType<typeof useDat
         ? scheduleDate(schedule.runAt, schedule.timeZone, dateFormat)
         : 'One time'
       : scheduleLabel(schedule.cron ?? '', dateFormat);
-  return [!schedule.enabled && 'Paused', schedule.needsInstruction && 'Review instruction', timing]
+  const paused = schedule.pausedError ? 'Paused by Nod' : 'Paused';
+  return [!schedule.enabled && paused, schedule.needsInstruction && 'Review instruction', timing]
     .filter(Boolean)
     .join(' · ');
 }

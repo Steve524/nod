@@ -2739,6 +2739,7 @@ async function initializeApplication(
       checkIn: ledger.checkIn,
       scheduleCache: personal.scheduleCache,
       scheduleDefault: personal.scheduleDefault,
+      pauseFailingSchedule: personal.pauseFailingSchedule,
       skipTurn: async (sourceId) =>
         sourceId.startsWith('proactivity:') && !(await proactivity.canRun()),
       accountProfile,

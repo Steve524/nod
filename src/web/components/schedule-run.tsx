@@ -147,7 +147,11 @@ export function ScheduleRunTrack({ run }: { run: ScheduleRunPresentation }) {
     : [stated !== reason ? run.reason : '', needsInstruction ? '' : run.code]
         .filter(Boolean)
         .join(' · ');
-  const blocked = run.link === 'usage' || needsInstruction || modelFailureBlocksRetry(modelFailure);
+  const blocked =
+    run.link === 'usage' ||
+    needsInstruction ||
+    Boolean(run.pausedAfter) ||
+    modelFailureBlocksRetry(modelFailure);
   const headline = failed
     ? `${run.title} didn't run at ${time(run.dueAt)}`
     : late
@@ -182,6 +186,12 @@ export function ScheduleRunTrack({ run }: { run: ScheduleRunPresentation }) {
           </p>
         )
       )}
+      {run.pausedAfter && !settled && (
+        <p className="chat-notice-text">
+          Nod paused this schedule after {run.pausedAfter} failed runs in a row. When the cause is
+          fixed, turn it back on in Scheduled.
+        </p>
+      )}
       {skipped && <p className="chat-notice-text chat-notice-quiet">{skipped}</p>}
       {settled ? (
         <p className="chat-notice-text chat-notice-quiet" role="status">
@@ -197,6 +207,11 @@ export function ScheduleRunTrack({ run }: { run: ScheduleRunPresentation }) {
               onClick={followed('usage')}
             >
               Raise the limit
+            </a>
+          )}
+          {run.pausedAfter && (
+            <a className="button button-sm button-secondary" href="/tasks">
+              Open Scheduled
             </a>
           )}
           {!blocked && <RunNow run={run} onStarted={() => setRestarted(true)} />}

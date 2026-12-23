@@ -382,6 +382,7 @@ export interface Schedule {
   timeZone: string;
   enabled: boolean;
   needsInstruction?: boolean;
+  pausedError?: string | null;
   revision: number;
   nextRun: string | null;
   lastRun: ScheduleRun | null;

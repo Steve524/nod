@@ -60,6 +60,20 @@ In chat, "stop the morning summary" asks Nod to pause the schedule. If Nod asks 
 
 If an old schedule has no complete record of your instructions, Nod skips the run and pauses the schedule. It removes pending confirmation cards for changes to that schedule. **Review instruction** tells you why. A completed one-time schedule also shows the result of its last run. If you select **Run now** before you fix it, the notice includes the skipped run. Select **Edit schedule**. Read the work instruction and include all limits. If the text is already complete, select the box to confirm it. Select **Save changes**, then resume the schedule. For a one-time schedule in the past, select a future time or use **Run now**.
 
+### When Nod pauses a failing schedule
+
+After 10 failed runs in a row, Nod pauses a recurring schedule so it stops spending money and sending notices. The message about the tenth failure tells you why it failed and that Nod paused it. **Scheduled** shows **Paused by Nod** with the last error until you turn the schedule back on.
+
+Fix the cause, then use the schedule's switch to resume it. You can select **Run now** first to test the fix; it doesn't resume the schedule. A successful run, an edit or resuming the schedule starts the count again from zero.
+
+Only failures that are likely to repeat count, such as an expired app sign-in, a rejected model key, a model account without credits, a run that finishes without its message or a run stopped at its time limit. These leave the count as it is:
+
+- Skipped runs, runs you stopped and runs waiting for you.
+- Your monthly spending limit, which resets on its own.
+- Runs cut short because Nod restarted, the computer slept or it was offline.
+- Temporary trouble at the model provider or connection service, such as an outage, a rate limit or a quota that resets.
+- Trouble on Nod's computer, such as a full disk.
+
 ### Ideas from your messages
 
 Up to two of the ideas on **Scheduled** can come from your own chat messages, such as a reminder for something you do every Friday. **Scheduled** shows the ideas Nod saved last time. When you open it, at most once a day and only when you've written since the last check, Nod reads up to 20 of your most recent messages, at most 12,000 characters, and asks the smaller model it uses for memory upkeep for up to three new ideas, in one request with a short reply and no retries. They replace the saved ones when ready.
@@ -167,7 +181,7 @@ A run that fails shows a notice headed with the schedule's name, â€œdidn't runâ€
 - No quota for the model: **Choose another model**.
 - Your spending limit: **Raise the limit**, in **Usage**.
 
-These have no **Run now**, because a new run would fail the same way. After you fix it, start the run from **Scheduled**. Other failures, such as a rate limit, no network, a run stopped partway because Nod was paused or restarted, a run stopped after 30 minutes without progress or at its 4-hour runtime limit, a failed app read or a run that finished without sending a message, offer **Run now**. A model failure also links to **Settings > Models**, and in the desktop app's local assistant, a run paused by sleep or with no network links to [running Nod on a server](/deploy/self-host/). After you select **Run now**, the notice says the run is going and that you don't need to do anything. The notice is written by Nod, not by the model.
+These have no **Run now**, because a new run would fail the same way. After you fix it, start the run from **Scheduled**. Other failures, such as a rate limit, no network, a run stopped partway because Nod was paused or restarted, a run stopped after 30 minutes without progress or at its 4-hour runtime limit, a failed app read or a run that finished without sending a message, offer **Run now**. A model failure also links to **Settings > Models**, and in the desktop app's local assistant, a run paused by sleep or with no network links to [running Nod on a server](/deploy/self-host/). The notice for a tenth failure in a row offers **Open Scheduled** instead of **Run now**, because Nod [paused the schedule](#when-nod-pauses-a-failing-schedule). After you select **Run now**, the notice says the run is going and that you don't need to do anything. The notice is written by Nod, not by the model.
 
 ## Related resources
 

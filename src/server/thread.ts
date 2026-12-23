@@ -26,7 +26,11 @@ import {
 } from '../shared/answer-choices.ts';
 import { logFailure } from './failure-log.ts';
 import { cancelTurnOperations } from './turn-cancellation.ts';
-import { modelFailureAdvice, modelFailureReason } from '../shared/model-quota.ts';
+import {
+  describeModelFailure,
+  modelFailureAdvice,
+  modelFailureReason,
+} from '../shared/model-quota.ts';
 import { appPages } from '../shared/app-links.ts';
 import { errorCode } from '../shared/error-code.ts';
 import { isQuietReply } from '../shared/quiet-reply.ts';
@@ -380,6 +384,7 @@ export interface ThreadDependencies {
   checkIn?: (sessionId: string, turnId: string) => Promise<RuntimeContext['checkIn']>;
   scheduleCache?: (turnId: string) => Promise<RuntimeContext['scheduleCache']>;
   scheduleDefault?: (turnId: string) => Promise<ScheduleDefaultKey | undefined>;
+  pauseFailingSchedule?: (client: PoolClient, turnId: string) => Promise<number | undefined>;
   skipTurn?: (sourceId: string) => Promise<boolean>;
   accountProfile?: () => Promise<RuntimeContext['account']>;
   connectedApps?: () => Promise<NonNullable<RuntimeContext['connectedApps']>>;
@@ -1808,6 +1813,19 @@ async function finishTurn(
 }
 
 const interrupted = 'Interrupted.';
+const temporaryModelFailures: ReadonlySet<ModelFailure['kind']> = new Set([
+  'rate_limited',
+  'timeout',
+  'unavailable',
+  'quota_exhausted',
+]);
+
+function temporaryModelFailure(kind: ModelFailure['kind'], text: string) {
+  const summary = describeModelFailure(text)?.kind;
+  return (
+    temporaryModelFailures.has(kind) && summary !== 'credits_depleted' && summary !== 'zero_quota'
+  );
+}
 
 function interruption(paused: boolean, desktop: boolean | undefined) {
   if (!paused)
@@ -1857,7 +1875,7 @@ async function scheduleRuns(client: PoolClient) {
   return (scheduleRunsReady ||= Boolean(
     (
       await client.query(
-        "SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('schedule_runs') AND attname='model_failed'",
+        "SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('schedule_runs') AND attname='counted_failure'",
       )
     ).rowCount,
   ));
@@ -1866,7 +1884,7 @@ async function scheduleRuns(client: PoolClient) {
 async function scheduleRunNotice(
   client: PoolClient,
   turnId: string,
-  run: Pick<ScheduleRunPresentation, 'outcome' | 'reason' | 'code' | 'link'>,
+  run: Pick<ScheduleRunPresentation, 'outcome' | 'reason' | 'code' | 'link' | 'pausedAfter'>,
 ) {
   if (!(await scheduleRuns(client))) return;
   const row = (
@@ -1974,6 +1992,7 @@ async function failTurn(
     failure,
     contextExhausted,
     cause,
+    pauseFailingSchedule,
     onlyExpired = false,
     expected = false,
     type,
@@ -1982,6 +2001,7 @@ async function failTurn(
     failure?: 'model' | 'offline' | 'connection_service' | 'preparation_limit' | 'unknown';
     contextExhausted?: boolean;
     cause?: Pick<ScheduleRunPresentation, 'reason' | 'code' | 'link'>;
+    pauseFailingSchedule?: ThreadDependencies['pauseFailingSchedule'];
     onlyExpired?: boolean;
     expected?: boolean;
     type?: string;
@@ -2035,6 +2055,12 @@ async function failTurn(
     ).rows[0];
     if (!turn) return;
     await finishTurn(client, turnId, 'failed', { error, contextExhausted });
+    if (await scheduleRuns(client))
+      await client.query(
+        `UPDATE schedule_runs r SET counted_failure=$3 FROM turns u
+         WHERE u.id=$1 AND u.owner_id=$2 AND r.owner_id=u.owner_id AND r.turn_id=u.session_id`,
+        [turnId, ownerId, Boolean(pauseFailingSchedule)],
+      );
     if (modelFailure || failure === 'preparation_limit') await withdraw(client, [turnId]);
     const task = turn.task_id
       ? (
@@ -2071,6 +2097,13 @@ async function failTurn(
       ? `${body}\n\n[Change the model or check its connection in ${appPages['/settings/models']}](/settings/models).`
       : body;
   await transaction(async (client) => {
+    if (pauseFailingSchedule && (await scheduleRuns(client)))
+      await client.query(
+        `SELECT 1 FROM schedules s JOIN schedule_runs r ON r.schedule_id=s.id AND r.owner_id=s.owner_id
+         JOIN turns u ON u.owner_id=r.owner_id AND u.session_id=r.turn_id
+         WHERE u.id=$1 AND u.owner_id=$2 FOR UPDATE OF s`,
+        [turnId, ownerId],
+      );
     if ((await lockThread(client)).id !== turn.thread_id) return;
     const current = await client.query(
       `SELECT u.id FROM turns u WHERE u.id=$1 AND u.owner_id=$2 AND u.thread_id=$3
@@ -2092,7 +2125,11 @@ async function failTurn(
     if (!current.rowCount) return;
     const ref = { threadId: turn.thread_id, turnId, taskMessageId: turn.taskMessageId };
     const streamId = `${failureStream}:${turnId}`;
-    if (failure === 'unknown' && !expected)
+    const pausedAfter = await pauseFailingSchedule?.(client, turnId);
+    const text = pausedAfter
+      ? `${message.trim()}\n\nNod paused this schedule after ${pausedAfter} failed runs in a row. When the cause is fixed, turn it back on in [${appPages['/tasks']}](/tasks).`
+      : message.trim();
+    if (failure === 'unknown' && !expected && !pausedAfter)
       await insertBugReportDraft(
         client,
         ref,
@@ -2104,12 +2141,16 @@ async function failTurn(
       await insertAssistantMessage(
         client,
         ref,
-        message.trim(),
+        text,
         [],
         streamId,
         undefined,
-        cause
-          ? await scheduleRunNotice(client, turnId, { outcome: 'failed', ...cause })
+        cause || pausedAfter
+          ? await scheduleRunNotice(client, turnId, {
+              outcome: 'failed',
+              ...(cause ?? { reason: error }),
+              pausedAfter,
+            })
           : undefined,
       );
     if (modelFailure && (await scheduleRuns(client)))
@@ -2636,6 +2677,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
     'failed';
   let waitingReason: 'question' | 'approval' | 'credentials' | undefined;
   let limited = false;
+  const { pauseFailingSchedule } = dependencies;
   let failure: 'model' | 'offline' | 'connection_service' | 'preparation_limit' | 'unknown' =
     'unknown';
   let modelFailure: { kind: Exclude<ModelFailure['kind'], 'preparation_limit'>; status?: number } =
@@ -3816,6 +3858,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
         expected: true,
         failure: 'unknown',
         cause: limit.cause,
+        pauseFailingSchedule,
       });
       return;
     }
@@ -3828,6 +3871,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
         expected: true,
         failure,
         cause: { reason: error.slice(0, 2_000) },
+        ...(failure === 'connection_service' ? {} : { pauseFailingSchedule }),
       });
       return;
     }
@@ -3848,6 +3892,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
           expected: true,
           failure: 'unknown',
           cause: limit.cause,
+          pauseFailingSchedule,
         });
         return;
       }
@@ -3876,6 +3921,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       await failTurn(turnId, undefined, reason, {
         expected: true,
         cause: { reason, code: error.code },
+        pauseFailingSchedule,
       });
     } else if (error instanceof ModelRequestError && error.failure?.kind === 'preparation_limit') {
       failure = 'preparation_limit';
@@ -3992,6 +4038,11 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
           : failure === 'model'
             ? { reason: [text, alternative].filter(Boolean).join(' '), link: 'models' }
             : undefined,
+        ...(offline ||
+        host ||
+        (failure === 'model' && temporaryModelFailure(modelFailure.kind, text))
+          ? {}
+          : { pauseFailingSchedule }),
       });
     }
   } finally {
