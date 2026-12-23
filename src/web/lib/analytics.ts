@@ -150,7 +150,7 @@ type AnalyticsEvents = {
   };
   model_selected: {
     provider: ModelProvider | 'other';
-    entry: 'settings' | 'onboarding';
+    entry: 'settings' | 'onboarding' | 'chat';
     recommended: boolean;
     source?: 'picker' | 'alternative';
   };
@@ -362,7 +362,7 @@ const eventProperties: Record<keyof AnalyticsEvents, Record<string, readonly unk
   },
   model_selected: {
     provider: [...modelProviders, 'other'],
-    entry: ['settings', 'onboarding'],
+    entry: ['settings', 'onboarding', 'chat'],
     recommended: [true, false],
     source: ['picker', 'alternative'],
   },

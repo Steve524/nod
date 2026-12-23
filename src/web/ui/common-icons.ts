@@ -67,6 +67,7 @@ export const Undo2 = n8nIcon(drawings.drawArrowUUpLeft);
 export const Unlink = n8nIcon(drawings.drawLinkSlash);
 export const Vault = n8nIcon(drawings.drawVault);
 export const Workflow = n8nIcon(drawings.drawWorkflow);
+export const Zap = n8nIcon(drawings.drawZap);
 
 export const FileAudio = lucideIcon(LucideFileAudio);
 export const FileImage = lucideIcon(LucideFileImage);

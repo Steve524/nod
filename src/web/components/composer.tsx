@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
   type SetStateAction,
 } from 'react';
 import { EditorContent } from '@tiptap/react';
@@ -110,6 +111,7 @@ interface ComposerProps {
   stopping?: boolean;
   requestedAttachment?: { id: string; artifact: Artifact };
   onAttachmentHandled?(id: string): void;
+  modelControl?: ReactNode;
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
@@ -129,6 +131,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onSend,
     onStop,
     stopping = false,
+    modelControl,
     draftKey,
     restoreReply,
     replyPreviewPending = false,
@@ -1242,6 +1245,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </span>
         <div className="composer-tools">
           <div className="composer-left">
+            {!hasRecording && modelControl}
             {active && hasRecording && (
               <VoiceRecorder
                 recorder={recorder}

@@ -64,7 +64,20 @@ Each provider shows **Connected** beside it. The **…** menu at the end of its 
 
 Select **Reload models** in a provider's **…** menu to update its models and thinking levels. If **Off** was the only option and the model now offers thinking, Nod selects the starting effort. Nod keeps a supported choice, including **Off** if you could choose it before. The same rules apply when you save the connection again.
 
-To change the effort, tell Nod which model and level to use. For example, ask “Use Opus through Bifrost with high effort for chat.” More thinking can increase response time and cost.
+To change the model or the effort for a chat, select the model name in the message box, then choose a model and an effort level. The change applies to your next message. You can also tell Nod which model and level to use. For example, ask “Use Opus through Bifrost with high effort for chat.” More thinking can increase response time and cost.
+
+### Fast mode
+
+Fast mode gives you the same model with quicker replies at a higher price. Select the model name in the message box, then select **Fast**. A bolt next to the name shows that it's on. **Fast** is unavailable when the model has no fast mode on that connection.
+
+| Connection          | Models with fast mode                             | Cost                                                                             |
+| ------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| OpenAI API          | GPT-5.4 and later models that OpenAI lists for it | 2× the standard token price, or 2.5× for GPT-5.5                                 |
+| Anthropic API       | Claude Opus 5.5 and Claude Fable 5.2              | 2× the standard token price                                                      |
+| ChatGPT sign-in     | Models your account lists with a fast tier        | Uses more of your plan                                                           |
+| Claude Code sign-in | Claude Opus 5.5                                   | Billed to your Claude usage credits, not your plan. Turn on usage credits first. |
+
+Fast mode applies only to replies in chat. Schedules, background work, trust checks and backup models run at standard speed. Switching speed starts a new prompt cache, so the next message can cost more.
 
 Nod uses the thinking levels a gateway lists for each model. If the gateway omits the levels, Nod looks up the model in its built-in list. A gateway can limit which levels you can use. If Nod cannot find evidence of thinking support, it leaves the effort setting out of the request.
 

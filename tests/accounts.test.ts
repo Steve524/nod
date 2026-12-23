@@ -5788,6 +5788,22 @@ describe('model connections', { skip: !process.env.TEST_DATABASE_URL }, () => {
     );
     assert.equal(await owner.automaticRequestsAllowed({ kind: 'background' }, true), true);
 
+    const fast = { ...main, fast: true };
+    await owner.select(fast);
+    assert.deepEqual(owner.workModel({ kind: 'chat' }).selection, fast);
+    assert.equal((await owner.candidates(fast))[0]!.fast, true);
+    assert.equal((await owner.resolve()).fast, undefined);
+    for (const kind of ['schedule', 'background'] as const)
+      assert.deepEqual(owner.workModel({ kind, task: fast }).selection, main);
+    await owner.select({ ...main, effort: 'low' });
+    assert.deepEqual(owner.view().selection, { ...fast, effort: 'low' });
+    await assert.rejects(
+      owner.select({ ...fast, modelId: 'gpt-audio-1.5', effort: 'off' }),
+      /no fast mode on this connection/,
+    );
+    await owner.select({ ...main, fast: false });
+    assert.deepEqual(owner.view().selection, main);
+
     const pinned = { ...main, effort: 'low' as const };
     assert.deepEqual(owner.workModel({ kind: 'background', task: pinned }), {
       selection: pinned,

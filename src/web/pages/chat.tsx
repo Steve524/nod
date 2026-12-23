@@ -53,6 +53,7 @@ import { classifyVerificationReply, securityCodeIn } from '../../shared/verifica
 import { ChatTools } from '../components/chat-tools';
 import { ServiceLogo } from '../components/service-logo';
 import { Composer, type ComposerHandle, type ComposerSendResult } from '../components/composer';
+import { ComposerModel } from '../components/composer-model';
 import type { Bot } from '../lib/bots';
 import { usePanel } from '../components/bots';
 import { AnswerChoices, MessageBubble, type MessageWork } from '../components/message';
@@ -3620,6 +3621,7 @@ export function Chat({
                   : undefined
               }
               stopping={stopping}
+              modelControl={<ComposerModel chat={chat} />}
               requestedAttachment={requestedAttachment}
               onAttachmentHandled={onAttachmentHandled}
             />
