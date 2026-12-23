@@ -23,7 +23,7 @@ import {
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import Fastify from 'fastify';
 import { promisify } from 'node:util';
@@ -1239,7 +1239,10 @@ test('workspace uploads transfer binary chunks atomically and reject symlink dir
     assert.equal(Buffer.from(emojiName, 'utf8').toString('utf8'), emojiName);
     assert.ok(Buffer.byteLength(emojiName) <= 255);
     assert.ok(emojiName.endsWith('.pdf'));
+    await writeFile(join(f.directory, emojiName), 'staged-before', { mode: 0o600 });
+    await chmod(join(f.directory, emojiName), 0o600);
     await workspace.writeArtifact('fixture', emojiName, Buffer.from('emoji-ok'));
+    assert.equal((await lstat(join(f.directory, emojiName))).mode & 0o777, 0o644);
     assert.equal(
       Buffer.from(await workspace.readArtifact('fixture', emojiName, 32)).toString(),
       'emoji-ok',
@@ -1274,6 +1277,87 @@ test('workspace uploads transfer binary chunks atomically and reject symlink dir
     await rm(outside, { recursive: true, force: true });
   }
 });
+
+if (process.env.NOD_TEST_WORKSPACE_IMAGE)
+  test(
+    'files Nod stages in a workspace are readable by the chat, bot and task workspace users',
+    { timeout: 120_000 },
+    async (t) => {
+      const container = `nod-workspace-staged-${randomUUID().slice(0, 8)}`;
+      const docker = async (...args: string[]) =>
+        (await promisify(execFile)('docker', args, { timeout: 30_000 })).stdout.trim();
+      t.after(() => docker('rm', '-f', container).catch(() => {}));
+      await docker(
+        'run',
+        '-d',
+        '--init',
+        '--network',
+        'none',
+        '--cap-drop',
+        'ALL',
+        '--security-opt',
+        'no-new-privileges:true',
+        '--name',
+        container,
+        '--entrypoint',
+        '/usr/bin/sleep',
+        process.env.NOD_TEST_WORKSPACE_IMAGE!,
+        'infinity',
+      );
+      const threadId = randomUUID();
+      const base = `/workspace/${threadId}`;
+      await docker('exec', '--user', 'node', container, 'mkdir', base);
+      const workspace = createDockerWorkspace({
+        container,
+        workspaceRoot: '/tmp/synthetic-staged-root',
+      });
+      t.after(() => workspace.dispose());
+      const { stagedUploadName } = await import('../src/server/thread.ts');
+      const files = [
+        { name: stagedUploadName(randomUUID(), 'statement.pdf'), text: 'synthetic download' },
+        { name: stagedUploadName(randomUUID(), 'budget.xlsx'), text: 'synthetic attachment' },
+      ];
+      for (const file of files)
+        await workspace.writeArtifact(threadId, file.name, Buffer.from(file.text));
+      const bot = { id: randomUUID(), uid: 100_007 };
+      for (const account of [undefined, bot]) {
+        const chat = workspace.open({
+          threadId,
+          workspacePath: `/tmp/synthetic-staged-root/${threadId}`,
+          signal: new AbortController().signal,
+          ...(account ? { bot: account } : {}),
+        });
+        const task = `${chat.path}/tasks/${randomUUID()}`;
+        assert.equal((await chat.exec(`mkdir -p -- '${task}'`)).exitCode, 0);
+        for (const session of [chat, { ...chat, path: task }]) {
+          const tools = createSandbox(session);
+          const call = async (name: string, args: Record<string, unknown>) => {
+            const result = await tools
+              .find((tool) => tool.name === name)!
+              .execute(randomUUID(), args, new AbortController().signal, undefined, {} as never);
+            const text = result.content
+              .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+              .join('\n');
+            assert.notEqual(result.isError, true, text);
+            return text;
+          };
+          assert.equal(
+            (await call('bash', { command: 'id -u' })).trim(),
+            String(account?.uid ?? 1000),
+          );
+          for (const file of files) {
+            assert.equal(await call('read', { path: `${base}/${file.name}` }), file.text);
+            assert.equal(
+              (
+                await call('bash', { command: `cat -- '${base}/${file.name}' | /usr/bin/cat` })
+              ).trim(),
+              file.text,
+            );
+          }
+        }
+      }
+    },
+  );
 
 test('self-hosted runtime limits Docker access to unprivileged execution in its two containers', async () => {
   const { createServer } = await import('node:http');
@@ -4391,6 +4475,72 @@ test('tool output retention ignores serialized tool results in recovery transcri
     await rm(pyRoot, { recursive: true, force: true });
   }
 });
+
+test(
+  'tool output retention deletes nothing while a chat cannot be read and resumes once it can',
+  { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+  async (t) => {
+    const { protectedLegacyRecoveryOutputs, pruneToolOutputs, startToolOutputRetention } =
+      await import('../src/server/output-retention.ts');
+    const root = await mkdtemp(join(tmpdir(), 'nod-retention-unreadable-'));
+    const sessions = join(root, 'sessions');
+    const workspaces = join(root, 'workspaces');
+    const week = 7 * 86_400_000;
+    const expired = new Date(Date.now() - 2 * week);
+    const output = (chat: string, letter: string) =>
+      join(workspaces, chat, '.nod', 'outputs', `${letter.repeat(64)}.txt`);
+    const needed = output('chat-1', 'a');
+    const unneeded = [output('chat-1', 'b'), output('chat-2', 'c')];
+    const directory = join(sessions, 'chat-1');
+    const file = join(directory, 'session.jsonl');
+    let retention: ReturnType<typeof startToolOutputRetention> | undefined;
+    try {
+      for (const path of [needed, ...unneeded]) {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, 'Synthetic output');
+        await utimes(path, expired, expired);
+      }
+      for (const chat of ['chat-1', 'chat-2']) {
+        await mkdir(join(sessions, chat), { recursive: true });
+        await writeFile(
+          join(sessions, chat, 'session.jsonl'),
+          JSON.stringify({
+            type: 'compaction',
+            summary:
+              chat === 'chat-1'
+                ? JSON.stringify({ workspaceFile: `.nod/outputs/${'a'.repeat(64)}.txt` })
+                : 'Synthetic',
+          }),
+        );
+      }
+      await chmod(directory, 0);
+      await assert.rejects(protectedLegacyRecoveryOutputs(sessions), { code: 'EACCES' });
+      await chmod(directory, 0o700);
+      assert.equal((await protectedLegacyRecoveryOutputs(join(root, 'missing'))).size, 0);
+
+      await chmod(file, 0);
+      let passes = 0;
+      retention = startToolOutputRetention(
+        async () => {
+          passes += 1;
+          const keep = await protectedLegacyRecoveryOutputs(sessions);
+          return pruneToolOutputs(workspaces, week, Date.now(), keep);
+        },
+        () => week,
+        20,
+      );
+      await t.waitFor(() => assert.ok(passes > 2));
+      assert.deepEqual([needed, ...unneeded].map(existsSync), [true, true, true]);
+
+      await chmod(file, 0o600);
+      await t.waitFor(() => assert.deepEqual(unneeded.map(existsSync), [false, false]));
+      assert.equal(existsSync(needed), true);
+    } finally {
+      retention?.stop();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test('tool output retention ignores assistant tool calls reading saved outputs while preserving assistant text recovery references', async () => {
   const { protectedLegacyRecoveryOutputs, pruneToolOutputs } =

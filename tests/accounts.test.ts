@@ -19,7 +19,7 @@ import pg from 'pg';
 import { createKeychainKeyStore } from '../src/providers/keychain/key-store.ts';
 import { createFilesystemKeyStore } from '../src/providers/filesystem/key-store.ts';
 import { openCredential, sealCredential } from '../src/server/vault.ts';
-import { chmod, lstat, mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProductAnalytics } from '../src/ports/analytics.ts';
@@ -38,6 +38,8 @@ import { createModelTraces } from '../src/server/traces.ts';
 import type { ModelTrace } from '../src/ports/traces.ts';
 import type { ProviderUsageEvent } from '../src/ports/provider-usage.ts';
 import { setRequestAccount } from '../src/web/lib/api.ts';
+import { ModelAuthError } from '../src/ports/models.ts';
+import type { ModelEffort, ModelProvider } from '../src/shared/models.ts';
 import { createOtlpTelemetry } from '../src/providers/otlp/telemetry.ts';
 import {
   evaluateTrustBasis,
@@ -1467,6 +1469,7 @@ test('pure decision checks bind the evaluated model, preserve target checks and 
   let omit = '';
   let probabilities: Record<string, number> = {};
   let source = 'message:0';
+  let offered: string[] = [];
   const events: ProviderUsageEvent[] = [];
   const model = createDecisionModel({
     resolve: async () => ({
@@ -1480,6 +1483,7 @@ test('pure decision checks bind the evaluated model, preserve target checks and 
       assert.deepEqual(request.state.action, input.action);
       assert.deepEqual(request.state.userMessages, input.userMessages);
       assert.equal(request.provider.allow_fallbacks, false);
+      offered = Object.keys(request.questions.trust.criteria);
       const answers: Record<string, object> = {
         trust: {
           type: 'choice',
@@ -1531,6 +1535,10 @@ test('pure decision checks bind the evaluated model, preserve target checks and 
   source = 'read';
   assert.equal((await allowed())?.kind, 'read');
   input.action.name = 'NOD_sign_in';
+  source = 'message:0';
+  assert.equal((await allowed())?.kind, 'message');
+  assert.equal(offered.includes('read'), false);
+  source = 'ask';
   assert.equal(await allowed(), undefined);
   input.action.name = 'send_email';
   source = 'message:0';
@@ -2698,6 +2706,7 @@ describe('account routes', () => {
     assert.equal(response.json().settings.usageData, false);
     assert.equal(response.json().analytics.enabled, false);
     assert.equal(response.json().analytics.distinctId, null);
+    assert.equal(response.json().analyticsId, analytics.distinctId);
     assert.notEqual(response.json().analytics.surveys, true);
   });
 
@@ -6160,6 +6169,213 @@ describe('model connections', { skip: !process.env.TEST_DATABASE_URL }, () => {
     assert.equal(row?.status, 'connected');
   });
 
+  test(
+    'a Claude plan keeps its models after Claude Code drops them, but not for another account',
+    { skip: process.platform === 'win32' ? 'fake CLI uses a POSIX shebang' : false },
+    async (t) => {
+      const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
+      const f = await fixture(t);
+      const directory = await mkdtemp(join(tmpdir(), 'nod-claude-models-'));
+      const command = join(directory, 'claude');
+      const list = async (...ids: string[]) =>
+        writeFile(
+          command,
+          `#!/usr/bin/env node
+process.stdin.once('data', () => console.log(${JSON.stringify(
+            JSON.stringify({
+              type: 'control_response',
+              response: { response: { models: ids.map((value) => ({ value })) } },
+            }),
+          )}));
+`,
+          { mode: 0o755 },
+        );
+      const previousPath = process.env.NOD_CLAUDE_PATH;
+      process.env.NOD_CLAUDE_PATH = command;
+      t.after(async () => {
+        if (previousPath === undefined) delete process.env.NOD_CLAUDE_PATH;
+        else process.env.NOD_CLAUDE_PATH = previousPath;
+        await rm(directory, { recursive: true, force: true });
+      });
+      let accountId = 'fixture-first-account';
+      const owner = await f.create(
+        'fixture-claude-models',
+        {
+          ...createPiModelBackend({
+            fetch: async () => {
+              throw new Error('Synthetic pi.dev outage.');
+            },
+          }),
+          signIn: async () => ({
+            state: randomUUID(),
+            result: Promise.resolve({ type: 'claude_cli', accountId, checkedAt: Date.now() }),
+          }),
+        },
+        undefined,
+        undefined,
+        true,
+      );
+      const signIn = async (connectionId?: string) => {
+        const { attempt } = await owner.start('anthropic', connectionId);
+        for (let wait = 0; wait < 200 && owner.signInStatus(attempt).status === 'waiting'; wait++)
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(owner.signInStatus(attempt).status, 'connected');
+      };
+      const models = () => owner.view().connections[0]?.models.map(({ id }) => id);
+      await list('claude-opus-5-5');
+      await signIn();
+      const selected = owner.view().selection!;
+      assert.equal(selected.modelId, 'claude-opus-5-5');
+      await list('claude-fable-5-2');
+      await owner.refreshCatalog(selected.connectionId);
+      assert.deepEqual(models(), ['claude-fable-5-2', 'claude-opus-5-5']);
+      await list();
+      await owner.refreshCatalogs();
+      await owner.refreshCatalog(selected.connectionId);
+      assert.deepEqual(models(), ['claude-fable-5-2', 'claude-opus-5-5']);
+      await list('claude-fable-5-2');
+      const access = await owner.resolve();
+      assert.equal(access.definition.choice.id, 'claude-opus-5-5');
+      await access.needsReconnect!();
+      assert.equal(owner.configured, false);
+      await signIn(selected.connectionId);
+      assert.equal(owner.configured, true);
+      assert.deepEqual(owner.view().selection, selected);
+      assert.deepEqual(models(), ['claude-fable-5-2', 'claude-opus-5-5']);
+      accountId = 'fixture-second-account';
+      await signIn(selected.connectionId);
+      assert.deepEqual(models(), ['claude-fable-5-2']);
+    },
+  );
+
+  test('a model loaded from pi.dev stays usable when a later lookup fails', async (t) => {
+    const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
+    const f = await fixture(t);
+    const key = 'fixture-catalog-outage-key';
+    let available = true;
+    let offered = ['gpt-6.1-sol', 'gpt-fixture-astra'];
+    let thinkingLevelMap: Record<string, string | null> = {};
+    const backend = createPiModelBackend({
+      fetch: async (input) => {
+        if (!String(input).startsWith('https://pi.dev/'))
+          return Response.json({ data: offered.map((id) => ({ id })) });
+        if (!available) throw new Error('Synthetic pi.dev outage.');
+        return Response.json([
+          {
+            id: 'gpt-fixture-astra',
+            name: 'Fixture Astra',
+            api: 'openai-responses',
+            reasoning: true,
+            input: ['text'],
+            cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 },
+            contextWindow: 100_000,
+            maxTokens: 10_000,
+            thinkingLevelMap,
+          },
+        ]);
+      },
+    });
+    const bootstrap = {
+      provider: 'openai' as const,
+      model: 'gpt-fixture-astra',
+      credentials: { openai: { type: 'api_key' as const, key } },
+    };
+    const owner = await f.create('fixture-catalog-outage', backend);
+    const connectionId = await owner.addKey('openai', key);
+    await owner.select({ connectionId, modelId: 'gpt-fixture-astra', effort: 'high' });
+    const server = await f.create('fixture-catalog-server', backend, bootstrap);
+    assert.equal(server.configured, true);
+    available = false;
+    await owner.refreshCatalog(connectionId);
+    assert.equal(owner.configured, true);
+    assert.equal(await owner.addKey('openai', key), connectionId);
+    assert.equal((await owner.resolve()).definition.choice.id, 'gpt-fixture-astra');
+    const restarted = await f.create('fixture-catalog-server', backend, bootstrap);
+    assert.equal((await restarted.resolve()).definition.choice.id, 'gpt-fixture-astra');
+    available = true;
+    thinkingLevelMap = { off: null, minimal: null, high: null };
+    await owner.refreshCatalog(connectionId);
+    assert.deepEqual(owner.view().selection, {
+      connectionId,
+      modelId: 'gpt-fixture-astra',
+      effort: 'low',
+    });
+    assert.equal((await owner.resolve()).effort, 'low');
+    offered = ['gpt-6.1-sol'];
+    await owner.refreshCatalog(connectionId);
+    assert.equal(owner.configured, false);
+  });
+
+  test('an automatic model refresh adds models without removing one or changing the choice', async (t) => {
+    const f = await fixture(t);
+    const catalog = await f.backend.catalog('openai', 'api_key');
+    const model = (id: string, efforts?: ModelEffort[]) => {
+      const found = structuredClone(catalog.find(({ choice }) => choice.id === id)!);
+      if (efforts) found.choice.efforts = efforts;
+      return found;
+    };
+    let offered = [model('gpt-6.1-sol')];
+    let failing: string | undefined;
+    let changes = 0;
+    const listed: string[] = [];
+    const backend = {
+      ...f.backend,
+      connectKey: undefined,
+      catalog: async (provider: ModelProvider) => {
+        listed.push(provider);
+        if (provider === failing) throw new ModelAuthError('Synthetic rejected sign-in.', true);
+        return structuredClone(offered);
+      },
+    };
+    const owner = await f.create('fixture-automatic-refresh', backend, undefined, () => {
+      changes += 1;
+    });
+    const connectionId = await owner.addKey('openai', 'fixture-automatic-openai');
+    await owner.addKey('mistral', 'fixture-automatic-mistral');
+    await owner.addEndpoint('http://127.0.0.1:1234/v1');
+    const selection = { connectionId, modelId: 'gpt-6.1-sol', effort: 'high' as const };
+    await owner.select(selection);
+    const models = (provider: ModelProvider) =>
+      owner
+        .view()
+        .connections.find((row) => row.provider === provider)!
+        .models.map(({ id }) => id);
+
+    listed.length = 0;
+    changes = 0;
+    await owner.refreshCatalogs();
+    assert.deepEqual(listed.sort(), ['mistral', 'openai']);
+    assert.equal(changes, 0);
+
+    offered = [model('gpt-6-luna')];
+    await owner.refreshCatalogs();
+    assert.deepEqual(models('openai'), ['gpt-6-luna', 'gpt-6.1-sol']);
+    assert.deepEqual(models('compatible'), ['gpt-6.1-sol']);
+    assert.deepEqual(owner.view().selection, selection);
+
+    offered = [model('gpt-6.1-sol', ['low', 'medium']), model('gpt-6.2-sol')];
+    failing = 'mistral';
+    await owner.refreshCatalogs();
+    assert.deepEqual(models('openai'), ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-luna']);
+    assert.deepEqual(models('mistral'), ['gpt-6-luna', 'gpt-6.1-sol']);
+    assert.ok(owner.view().connections.every((row) => row.status === 'connected'));
+    assert.deepEqual(owner.view().selection, { ...selection, effort: 'low' });
+
+    await f.database.query(
+      `UPDATE model_connections SET status = 'reconnect' WHERE provider = 'openai'`,
+    );
+    failing = undefined;
+    const restarted = await f.create('fixture-automatic-refresh', backend);
+    await restarted.refreshCatalogs();
+    assert.equal(restarted.view().selection?.connectionId, connectionId);
+
+    offered = [model('gpt-6-luna')];
+    await owner.refreshCatalog(
+      owner.view().connections.find((row) => row.provider === 'mistral')!.id,
+    );
+    assert.deepEqual(models('mistral'), ['gpt-6-luna']);
+  });
+
   test('Claude sign-in is refused outside the desktop app', async (t) => {
     const f = await fixture(t);
     const owner = await f.create('fixture-claude-desktop-gate');
@@ -6365,6 +6581,7 @@ describe('model connections', { skip: !process.env.TEST_DATABASE_URL }, () => {
             return Response.json({ inferenceProfileSummaries: [] });
           if (url === 'http://127.0.0.1:11434/v1/models')
             return Response.json({ data: [{ id: 'fixture-local' }] });
+          if (url.startsWith('https://pi.dev/')) return Response.json([]);
           assert.ok(
             ['http://127.0.0.1:11434/api/version', 'http://127.0.0.1:11434/api/v1/models'].includes(
               url,
@@ -6439,6 +6656,7 @@ describe('model connections', { skip: !process.env.TEST_DATABASE_URL }, () => {
         url: 'https://api.anthropic.com/v1/models?limit=1000',
         key: 'sk-synthetic-shared-prefix',
       },
+      { url: 'https://pi.dev/api/models/providers/baseten?types=chat', key: null },
       ...bedrockKeys.flatMap((key) =>
         [
           '/foundation-models?byInferenceType=ON_DEMAND&byOutputModality=TEXT',

@@ -28,6 +28,7 @@ import type { MemoryCurator } from '../src/ports/memory-curator.ts';
 import { IntegrationConnectionError } from '../src/ports/integrations.ts';
 import { ModelServiceError } from '../src/providers/model-error.ts';
 import { telegramText, whatsappText } from '../src/providers/chat-sdk/format.ts';
+import type { Task } from '../src/shared/contracts.ts';
 import { createAnalytics, snapshotAnalytics } from '../src/server/analytics.ts';
 import { accessCookie, accessKey, registerLocalAccess } from '../src/server/access.ts';
 import { appConfirmation } from '../src/ports/agent.ts';
@@ -193,6 +194,9 @@ test('browser confirmation uses the page as context without displaying its actio
         'Enter your order number to check ticket cancellation.',
       );
       assert.deepEqual(request.data.args.typedOnPage, ['SYNTHETIC-42']);
+      assert.deepEqual(request.data.args.typedAtEarlierAddress, [
+        { address: 'https://tickets.example.test/orders#details', text: 'Synthetic name' },
+      ]);
       assert.equal(request.data.args.step, 'click');
       assert.deepEqual(request.data.args.control, [{ role: 'button', name: 'Submit' }]);
       assert.equal(request.data.args.command, undefined);
@@ -222,6 +226,9 @@ test('browser confirmation uses the page as context without displaying its actio
       step: 'click',
       control: [{ role: 'button', name: 'Submit' }],
       typedOnPage: ['SYNTHETIC-42'],
+      typedAtEarlierAddress: [
+        { address: 'https://tickets.example.test/orders#details', text: 'Synthetic name' },
+      ],
       command: { action: 'click', selector: '@e17' },
       connectionId: 'synthetic-private-connection',
       api_key: 'synthetic-secret',
@@ -2576,6 +2583,35 @@ test(
         assert.equal(legacyRuleShown.trustCheck, undefined);
       });
 
+      await t.test('a connected-app call is offered read and a read runs unmarked', async () => {
+        let sources: unknown;
+        const readTrust = createTrust({
+          pool: db.pool,
+          ownerId,
+          review: async (_instructions, _input, _signal, _question, schema) => {
+            sources = (schema as any)?.properties?.source?.anyOf?.[0]?.enum;
+            return { run: true, source: 'read', rule: false };
+          },
+        });
+        const turn = await begin('Review my knowledge base and tell me what is outdated.');
+        const verdict = await readTrust.check(turn, 'CONNECTED_MCP_CALL', {
+          connectionId: randomUUID(),
+          pathId: randomUUID(),
+          tool: 'knowledge_catalog',
+          input: { section: 'materials' },
+          account: { name: 'Synthetic knowledge base', identity: 'owner@example.test' },
+          mcpTool: {
+            name: 'knowledge_catalog',
+            description: 'Synthetic catalog.',
+            inputSchema: {},
+          },
+        });
+        assert.ok((sources as string[]).includes('read'));
+        compareVerdict(verdict, { confirm: false, basis: { kind: 'read' } });
+        assert.equal((await row(turn.turnId)).outside_action_at instanceof Date, false);
+        await finish(turn.turnId, 'cancelled');
+      });
+
       await t.test(
         'a scheduled refusal names the blocked action and its cause and runs nothing',
         async () => {
@@ -4500,6 +4536,78 @@ test(
       );
 
       await t.test(
+        'a rule-covered action gets the same answer every time it is checked',
+        async () => {
+          const rules =
+            'Open my synthetic notes files and pause my synthetic schedules without asking me.';
+          const setRules = (text: string) =>
+            db.pool.query(
+              `INSERT INTO preferences(owner_id,rules) VALUES($1,$2)
+               ON CONFLICT(owner_id) DO UPDATE SET rules=EXCLUDED.rules`,
+              [ownerId, text],
+            );
+          const covered = { confirm: false, basis: { kind: 'rule', quote: rules } };
+          const turnIds: string[] = [];
+          try {
+            await setRules(rules);
+            const chat = await begin('Summarise my synthetic notes.');
+            const event = await begin('Synthetic notes event', { source: 'event' });
+            const scheduled = await attachSchedule(
+              await begin('Synthetic notes schedule', { source: 'schedule' }),
+              'Summarise the synthetic notes.',
+            );
+            turnIds.push(chat.turnId, event.turnId, scheduled.turnId);
+            const offered: unknown[][] = [];
+            const deciding = createTrust({
+              pool: db.pool,
+              ownerId,
+              review: async () => assert.fail('A decision check must not switch to an LLM.'),
+              decisions: {
+                check: async ({ input, question, additionalQuestions }) => {
+                  offered.push(question.choices.map(({ value }) => value));
+                  assert.equal((input as { userRules?: string }).userRules, rules);
+                  return {
+                    trust: 'rules',
+                    probability: 1,
+                    additional: {
+                      ...Object.fromEntries(
+                        (additionalQuestions ?? [])
+                          .filter(({ name }) => !['permission', 'preparation'].includes(name))
+                          .map(({ name }) => [name, { choice: name === 'scope', probability: 1 }]),
+                      ),
+                      permission: { permission: true, choice: true, probability: 1 },
+                      preparation: { preparation: true, probability: 1 },
+                    },
+                  };
+                },
+              },
+            });
+            const file = { path: '/synthetic/notes/leads.md', version: 'a'.repeat(64) };
+            const schedule = { scheduleId: randomUUID() };
+            for (const turn of [chat, event, scheduled])
+              for (let check = 0; check < 3; check++) {
+                compareVerdict(
+                  await deciding.check(turn, 'LOCAL_FILES_READ', { ...file }),
+                  covered,
+                );
+                compareVerdict(
+                  await deciding.check(turn, 'NOD_schedule_pause', { ...schedule }),
+                  covered,
+                );
+              }
+            assert.equal(offered.length, 18);
+            assert.ok(offered.every((choices) => !choices.includes('read')));
+          } finally {
+            await setRules('');
+            await db.pool.query(
+              "UPDATE turns SET status='succeeded',finished_at=now() WHERE id=ANY($1::uuid[])",
+              [turnIds],
+            );
+          }
+        },
+      );
+
+      await t.test(
         'sign-in authority comes from the checker or an owned yes bound to the exact site and item',
         async () => {
           const { createVaultAccess } = await import('../src/server/vault-access.ts');
@@ -4938,10 +5046,35 @@ test(
           }
           const stopper = await begin('Stop the fixture dentist task.');
           t.after(() => finish(stopper.turnId, 'cancelled'));
-          await tasks.execute(
+          const stoppedDentist = (await tasks.execute(
             stopper,
             { action: 'stop', id: dentist.id },
             (await row(stopper.turnId)).message_id,
+          )) as { task: Task };
+          assert.equal(stoppedDentist.task.cancelReason, 'nod_stopped');
+          const lamp = await start('Check the fixture lamp.', 'Fixture lamp');
+          const lampWorker = await running(
+            (
+              await db.pool.query("SELECT id FROM turns WHERE task_id=$1 AND source='task'", [
+                lamp.id,
+              ])
+            ).rows[0].id,
+          );
+          await tasks.inherit(lampWorker);
+          await tasks.execute(
+            lampWorker,
+            {
+              action: 'finish',
+              id: lamp.id,
+              status: 'cancelled',
+              result: 'The fixture lamp needs no check.',
+            },
+            null,
+          );
+          await finish(lampWorker.turnId, 'succeeded');
+          assert.equal(
+            (await tasks.read()).find((task) => task.id === lamp.id)?.cancelReason,
+            'nod_closed',
           );
           const reopen = await begin('Yes.');
           t.after(() => finish(reopen.turnId, 'cancelled'));
@@ -4953,14 +5086,18 @@ test(
             ),
           );
           const states = (
-            await db.pool.query('SELECT id,state FROM tasks WHERE id=ANY($1::uuid[])', [
-              [dentist.id, parcel.id],
-            ])
+            await db.pool.query(
+              'SELECT id,state,cancel_reason FROM tasks WHERE id=ANY($1::uuid[])',
+              [[dentist.id, parcel.id]],
+            )
           ).rows;
-          assert.deepEqual(Object.fromEntries(states.map((task) => [task.id, task.state])), {
-            [dentist.id]: 'cancelled',
-            [parcel.id]: 'open',
-          });
+          assert.deepEqual(
+            Object.fromEntries(states.map((task) => [task.id, [task.state, task.cancel_reason]])),
+            {
+              [dentist.id]: ['cancelled', 'nod_stopped'],
+              [parcel.id]: ['open', null],
+            },
+          );
           assert.equal(
             (
               await db.pool.query('SELECT id FROM turns WHERE task_id=$1 AND parent_turn_id=$2', [
@@ -4984,9 +5121,10 @@ test(
           for (const turnId of backgrounds) assert.equal(await turnStatus(turnId), 'cancelled');
           for (const turnId of [everything.turnId, reopen.turnId])
             assert.equal(await turnStatus(turnId), 'running');
-          assert.equal(
-            (await db.pool.query('SELECT state FROM tasks WHERE id=$1', [parcel.id])).rows[0].state,
-            'cancelled',
+          assert.deepEqual(
+            (await db.pool.query('SELECT state,cancel_reason FROM tasks WHERE id=$1', [parcel.id]))
+              .rows[0],
+            { state: 'cancelled', cancel_reason: 'nod_stopped_all' },
           );
         },
       );
