@@ -16,7 +16,7 @@ interface SkipApprovalsProps {
   name: string;
   threadId: string;
   botId?: string;
-  onChanged(): Promise<unknown>;
+  onChanged(on: boolean): Promise<unknown>;
 }
 
 function useSkipApprovals({ threadId, botId, onChanged }: SkipApprovalsProps) {
@@ -30,7 +30,7 @@ function useSkipApprovals({ threadId, botId, onChanged }: SkipApprovalsProps) {
         method: 'PUT',
         body: JSON.stringify({ threadId, on, ...(botId ? { botId } : {}) }),
       });
-      await onChanged();
+      await onChanged(on);
       return true;
     } catch (cause) {
       setError(errorMessage(cause));

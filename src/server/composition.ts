@@ -2832,7 +2832,7 @@ async function initializeApplication(
       browserStep: async (turn, request, signal, admit) => {
         const args = browserStepArgs(request);
         const verdict = await trust.check(turn, 'NOD_browser', args, signal);
-        const prepareConfirmation = async () => {
+        const assertIdentified = () => {
           const control = request.page.controls?.[0];
           const namedControl =
             control?.name.trim() && !['RootWebArea', 'WebArea', 'document'].includes(control.role);
@@ -2860,6 +2860,10 @@ async function initializeApplication(
               `The ${action} target is not identified. Inspect a fresh snapshot or screenshot and choose the actual control. Do not ask the owner to approve an unidentified ${action}.`,
             );
           }
+        };
+        if (!verdict.confirm && verdict.basis.kind === 'skipped') assertIdentified();
+        const prepareConfirmation = async () => {
+          assertIdentified();
           const visible =
             turn.browserId &&
             (await computer

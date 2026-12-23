@@ -3424,8 +3424,6 @@ test(
 
       await t.test('Skip approvals', async (t) => {
         const { registerSkipApprovals } = await import('../src/server/skip-approvals.ts');
-        const { becauseOf } = await import('../src/server/trust-basis.ts');
-        const { becauseText } = await import('../src/shared/trust.ts');
         const settings = Fastify();
         registerSkipApprovals(settings, db.pool, ownerId);
         t.after(() => settings.close());
@@ -3440,12 +3438,13 @@ test(
         let kind: unknown = 'ordinary';
         let probability = 1;
         let rule = false;
+        let held = false;
         let duringKind: () => Promise<unknown> = async () => {};
         const checker = createTrust({
           pool: db.pool,
           ownerId,
           review: async (_instructions, input, _signal, question) => {
-            if (question?.name !== 'skipApproval') return { run: false, rule };
+            if (question?.name !== 'skipApproval') return { run: false, rule, held };
             asked.push(input as Record<string, any>);
             await duringKind();
             if (kind instanceof Error) throw kind;
@@ -3466,6 +3465,7 @@ test(
           kind = 'ordinary';
           probability = 1;
           rule = false;
+          held = false;
           duringKind = async () => {};
           asked.length = 0;
           await db.pool.query('DELETE FROM skip_approvals');
@@ -3480,10 +3480,14 @@ test(
           assert.equal((await set(true)).statusCode, 200);
           await skips(turn, 'on');
           assert.equal((await row(turn.turnId)).outside_action_at instanceof Date, true);
-          assert.equal(becauseText(becauseOf({ kind: 'skipped' }, false)!), 'Approval was skipped');
           const args = email(`once-${randomUUID()}@example.test`);
           const before = calls.length;
-          await approved.request(turn, 'GMAIL_SEND_EMAIL', args, { allowed: true });
+          const verdict = await checker.check(turn, 'GMAIL_SEND_EMAIL', args);
+          assert.ok(!verdict.confirm);
+          await approved.request(turn, 'GMAIL_SEND_EMAIL', args, {
+            allowed: !verdict.confirm,
+            basis: verdict.basis,
+          });
           assert.equal(calls.length, before + 1);
           assert.equal((await set(false)).statusCode, 200);
           await asks(turn, 'off again');
@@ -3532,6 +3536,9 @@ test(
           probability = 0.8;
           await asks(turn, 'uncertain');
           probability = 1;
+          held = true;
+          await asks(turn, 'a limit the first check found');
+          held = false;
           rule = true;
           await db.pool.query(
             `INSERT INTO preferences(owner_id,rules) VALUES($1,'Always ask before email.')
@@ -3546,10 +3553,13 @@ test(
         });
 
         await t.test('a change while the action is checked asks', async () => {
-          const turn = await begin('Read the synthetic board.');
+          const turn = await begin(
+            `${'Synthetic board. '.repeat(400)}Never email Bob.${' More board.'.repeat(500)}`,
+          );
           await set(true);
           duringKind = () => set(false);
           await asks(turn, 'turned off');
+          assert.match(JSON.stringify(asked.at(-1)!.userMessages), /Never email Bob/);
           await set(true);
           duringKind = () => thread.submitUserMessage('Do not email Bob.');
           await asks(turn, 'a new owner message');
@@ -3639,6 +3649,22 @@ test(
           const phone = await child({ channel: 'telegram:1' });
           await asks(phone, 'continued from Telegram');
           await finish(phone.turnId, 'succeeded');
+          const telegram = await begin('Start from the phone.', { channel: 'telegram:1' });
+          await finish(telegram.turnId, 'succeeded');
+          const elsewhere = randomUUID();
+          await db.pool.query(
+            "INSERT INTO tasks(id,owner_id,title,done_when,now_text,session_id) VALUES($1,$2,'Synthetic phone task','Done','Working',$1)",
+            [elsewhere, ownerId],
+          );
+          for (const parentTurnId of [telegram.turnId, root.turnId]) {
+            const step = await child({ sessionId: elsewhere, parentTurnId });
+            await db.pool.query('UPDATE turns SET task_id=$2 WHERE id=$1', [
+              step.turnId,
+              elsewhere,
+            ]);
+            await asks(step, 'a task started from Telegram');
+            await finish(step.turnId, 'succeeded');
+          }
         });
 
         await t.test('a fresh chat turns it off', async () => {

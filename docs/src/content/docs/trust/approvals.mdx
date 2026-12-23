@@ -181,7 +181,7 @@ While it is on, a line above the message box says so, with **Turn off**. The lin
 | Another chat, such as a bot's                                  | Asks. Each chat has its own switch.                                                                        |
 | Schedules, background work, Telegram and WhatsApp              | Work as before.                                                                                            |
 
-The trust check runs first, as always. Only when it finds that your words don't cover an action does the server look at Skip approvals. It refuses fixed groups by the action's name, such as sign-ins, deletions and Nod's settings. A second review then names the kind of action, and anything except a clearly ordinary one asks you. That review also sees your recent messages, your rules and the actions you declined in the last day. It is a best-effort judge and can be wrong. For a limit that must last, write a rule.
+The trust check runs first, as always. Only when it finds that your words don't cover an action does the server look at Skip approvals. It refuses fixed groups by the action's name, such as sign-ins, deletions and Nod's settings. A second review then names the kind of action, and anything except a clearly ordinary one asks you. It never overrides a limit the first check found. That review also sees your recent messages in full, your rules and up to 50 actions you declined in the last day. It is a best-effort judge and can be wrong. For a limit that must last, write a rule.
 
 **Usage** marks each action that ran this way with _Approval was skipped_.
 

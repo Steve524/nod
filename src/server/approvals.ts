@@ -260,15 +260,34 @@ const taskCheck = (turn: TurnRow) =>
 
 async function ownerConversation(client: PoolClient, chain: TurnRow[]) {
   const root = chain.at(-1)!;
-  const current = chain.slice(0, chain.findIndex((turn) => turn.source === 'user') + 1);
-  if (
-    root.source !== 'user' ||
-    !root.message_id ||
-    chain.some((turn) => turn.channel !== 'web' || turn.proactive) ||
-    current.some(taskCheck)
-  )
+  if (chain.slice(0, chain.findIndex((turn) => turn.source === 'user') + 1).some(taskCheck))
     return undefined;
-  const ids = [...new Set(chain.flatMap((turn) => (turn.message_id ? [turn.message_id] : [])))];
+  const lines = [chain];
+  const tasks = new Set<string>();
+  for (const line of lines) {
+    const start = line.at(-1)!;
+    if (
+      start.source !== 'user' ||
+      !start.message_id ||
+      line.some((turn) => turn.channel !== 'web' || turn.proactive)
+    )
+      return undefined;
+    for (const { task_id: taskId } of line) {
+      if (!taskId || tasks.has(taskId)) continue;
+      tasks.add(taskId);
+      const { rows } = await client.query<{ id: string }>(
+        'SELECT id FROM turns WHERE task_id=$1 AND owner_id=$2 ORDER BY created_at,id LIMIT 1',
+        [taskId, ownerId],
+      );
+      const first = rows[0] && (await turnRow(client, rows[0].id));
+      const origin = first && (await turnChain(client, first));
+      if (!origin) return undefined;
+      lines.push(origin);
+    }
+  }
+  const ids = [
+    ...new Set(lines.flat().flatMap((turn) => (turn.message_id ? [turn.message_id] : []))),
+  ];
   const { rows } = await client.query<{ bot_id: string | null }>(
     "SELECT bot_id FROM messages WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND thread_id=$3 AND role='user'",
     [ids, ownerId, root.thread_id],
@@ -279,7 +298,7 @@ async function ownerConversation(client: PoolClient, chain: TurnRow[]) {
     threadId: root.thread_id,
     chatId: [...chats][0]!,
     turnId: root.id,
-    messageId: root.message_id,
+    messageId: root.message_id!,
   };
 }
 

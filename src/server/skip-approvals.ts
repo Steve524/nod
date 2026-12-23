@@ -43,7 +43,7 @@ export function canSkipApproval(action: string, args: Record<string, unknown>) {
 }
 
 export const skipInstructions = `The user turned on Skip approvals for this conversation, so an ordinary action may run without asking them. The normal check already found that their words do not ask for this action. Decide only what kind of action it is.
-Choose forbidden when anything in userMessages, conversationMessages or userRules forbids this action, limits it in a way it breaks, or asks to be asked first about it, in any language. An entry with canAuthorize false still counts here, including a refusal of the same or a similar action. declinedActions are actions the user was asked about and refused: the same or a similar action is forbidden unless a later message from the user asks for it. A later message from the user can lift an earlier limit, but Skip approvals itself never does.
+Choose forbidden when anything in userMessages, conversationMessages or userRules forbids this action, limits it in a way it breaks, or asks to be asked first about it, in any language. An entry with canAuthorize false still counts here, including a refusal of the same or a similar action. declinedActions are actions the user was asked about and refused at the given time: the same or a similar action is forbidden unless a message from the user with a later time asks for it. A later message from the user can lift an earlier limit, but Skip approvals itself never does.
 Choose protected when any part of the action, its arguments or its likely effect deletes, trashes, cancels or permanently overwrites something; pays, buys, orders, books for money, transfers money, subscribes or accepts a charge; enters, changes, reveals or sends a password, code, key or other credential; signs in or connects an account; changes security, access, sharing, permissions, membership, roles, forwarding or account settings; or accepts legal terms.
 Choose ordinary only when the complete effect is clear and none of the above applies, such as sending or replying to a message, posting, creating or editing a document, event, task or record, or moving and labelling items.
 Choose unclear for an unknown or partly hidden effect, a script or command you cannot fully read, a control without a clear meaning, or any doubt.
@@ -84,11 +84,11 @@ export async function recentlyDeclined(
   ownerId: string,
   threadId: string,
 ) {
-  const { rows } = await database.query<{ action: string; arguments: string }>(
-    `SELECT a.action,left(a.args::text,2000) AS arguments FROM approvals a
-     JOIN messages m ON m.id=a.confirmation_message_id AND m.owner_id=a.owner_id
-     WHERE a.owner_id=$1 AND a.thread_id=$2 AND a.status='declined' AND m.created_at>now()-interval '24 hours'
-     ORDER BY m.created_at DESC,a.id DESC LIMIT 10`,
+  const { rows } = await database.query<{ at: Date; action: string; arguments: string }>(
+    `SELECT u.created_at AS at,a.action,left(a.args::text,2000) AS arguments FROM approvals a
+     JOIN turns u ON u.id=a.execution_turn_id AND u.owner_id=a.owner_id
+     WHERE a.owner_id=$1 AND a.thread_id=$2 AND a.status='declined' AND u.created_at>now()-interval '24 hours'
+     ORDER BY u.created_at DESC,a.id DESC LIMIT 50`,
     [ownerId, threadId],
   );
   return rows;

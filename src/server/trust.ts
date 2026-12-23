@@ -427,7 +427,12 @@ export function createTrust(options: {
                       },
                     }
                   : { reason: 'unrequested' };
-    if (asked.reason === 'unrequested' && !change && (await skipped()))
+    if (
+      asked.reason === 'unrequested' &&
+      (answer as { held?: unknown }).held !== true &&
+      !change &&
+      (await skipped())
+    )
       return { confirm: false, basis: { kind: 'skipped' }, ...revision };
     return { confirm: true, ...revision, ...instructionChange, ...asked };
 
@@ -460,6 +465,7 @@ export function createTrust(options: {
         skipChoices,
         {
           ...input,
+          ...(words.userMessages ? { userMessages: words.userMessages } : {}),
           ...(conversationMessages ? { conversationMessages } : {}),
           ...(declinedActions.length ? { declinedActions } : {}),
         },
@@ -473,8 +479,11 @@ export function createTrust(options: {
       unchanged();
       if (kind !== 'ordinary') return false;
       if (
-        JSON.stringify([(await context()).words, await conversationWords()]) !==
-        JSON.stringify([words, conversationMessages])
+        JSON.stringify([
+          (await context()).words,
+          await conversationWords(),
+          await recentlyDeclined(pool, ownerId, conversation.threadId),
+        ]) !== JSON.stringify([words, conversationMessages, declinedActions])
       )
         return false;
       const granted = await withTurnLock(turn.turnId, async (client) => {

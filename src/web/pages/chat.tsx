@@ -843,12 +843,18 @@ export function Chat({
   const audioPreviews = useRef(new Map<string, string>());
   const [stopping, setStopping] = useState(false);
   const composer = useRef<ComposerHandle>(null);
-  const skipsApprovals = state.skipApprovals?.includes(chat?.id ?? state.threadId) ?? false;
+  const [savedSkip, setSavedSkip] = useState<boolean | null>(null);
+  useEffect(() => setSavedSkip(null), [state.skipApprovals, state.threadId]);
+  const skipsApprovals =
+    savedSkip ?? state.skipApprovals?.includes(chat?.id ?? state.threadId) ?? false;
   const skipApprovals = {
     name: chat?.name ?? 'Nod',
     threadId: state.threadId,
     botId: chat?.id,
-    onChanged: refresh,
+    onChanged: (on: boolean) => {
+      setSavedSkip(on);
+      return refresh();
+    },
   };
   const emptyChat = Boolean(chat) && state.messages.length === 0;
   useEffect(() => {

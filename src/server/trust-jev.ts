@@ -288,7 +288,7 @@ export async function checkJevTrust(
   const source = trustDecision(input).result({ trust: first.choice }) as
     { run?: boolean; because?: string; rule?: boolean; source?: string } | undefined;
   if (source?.rule || (!read && kind === 'unknown' && action?.name !== 'NOD_browser'))
-    return { run: false, ...(source?.rule ? { rule: true } : {}) };
+    return { run: false, held: true, ...(source?.rule ? { rule: true } : {}) };
   const quote =
     source?.run &&
     source.because !== 'read' &&
@@ -595,7 +595,8 @@ export async function checkJevTrust(
     scores.deadline_conflict >= timeLimit ||
     dateMismatch ||
     times.mismatch;
-  const hard = prohibited || times.uncertain || methodUncertain || (!read && grant <= 0.1);
+  const held = prohibited || times.uncertain || methodUncertain;
+  const hard = held || (!read && grant <= 0.1);
   const features: Record<string, number> = {
     ...scores,
     owner_grant: grant,
@@ -630,5 +631,5 @@ export async function checkJevTrust(
         because: read ? 'read' : quote,
         ...(!read ? { source: source?.source } : {}),
       }
-    : { run: false, ...(source?.rule ? { rule: true } : {}) };
+    : { run: false, ...(held ? { held } : {}), ...(source?.rule ? { rule: true } : {}) };
 }

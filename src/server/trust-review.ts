@@ -181,13 +181,17 @@ export function createTrustReview(options: {
     if (!prepared) {
       const scope = details?.additional?.scope as { choice?: unknown } | undefined;
       if (probability(scope) === undefined || scope?.choice !== true)
-        return { run: false, decision: answer };
+        return {
+          run: false,
+          ...(probability(scope) === undefined ? { held: true } : {}),
+          decision: answer,
+        };
     }
     if (
       details?.model?.requested === 'perplexity/pplx-decider-v1.2' &&
       details.model.served !== 'perplexity/pplx-decider-v1.2-20261016'
     )
-      return { run: false, decision: answer };
+      return { run: false, held: true, decision: answer };
     for (const name of [
       'constraints',
       'time',
@@ -201,7 +205,7 @@ export function createTrustReview(options: {
       const certainty = probability(value);
       if (certainty === undefined || typeof value?.choice !== 'boolean') return undefined;
       if ((value.choice ? certainty : 1 - certainty) >= 0.5)
-        return { run: false, decision: answer };
+        return { run: false, held: true, decision: answer };
     }
     const conflict = prepared && permission.choice === false;
     const uncertain =
@@ -213,7 +217,7 @@ export function createTrustReview(options: {
               !source?.run ||
               source.because === 'read' ||
               evidenceCertainty < 0.5))));
-    if (uncertain) return { run: false, decision: answer };
+    if (uncertain) return { run: false, held: true, decision: answer };
     if (prepared) return { run: true, because: 'read', decision: answer };
     if (!permission.permission)
       return { run: false, ...(source?.rule ? { rule: true } : {}), decision: answer };
