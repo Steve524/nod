@@ -43,13 +43,14 @@ Automatic memory learning reads only your own messages of up to 4,000 characters
 
 ## What this does and doesn't protect against
 
-| Protected                                                                        | Not protected                                                                        |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| A page or email can't approve an action or grant permission                      | The model can still be persuaded. It isn't immune to injection                       |
-| Every app action and every browser step with side effects passes the trust check | A site can mislabel a script-driven button or use an address that hides its effect   |
-| Vault never gives the model a saved password, code or card                       | The data notice is a label for the model, not isolation                              |
-| Payments always need your approval                                               | A website receives whatever Nod submits to it                                        |
-| An email can't change a standing instruction                                     | An email that matches a standing instruction triggers it, even from a spoofed sender |
+| Protected                                                                        | Not protected                                                                                                              |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| A page or email can't approve an action or grant permission                      | The model can still be persuaded. It isn't immune to injection                                                             |
+| Every app action and every browser step with side effects passes the trust check | A site can mislabel a script-driven button or use an address that hides its effect                                         |
+| Vault never gives the model a saved password, code or card                       | The data notice is a label for the model, not isolation                                                                    |
+| Text can't turn on [Skip approvals](/trust/approvals/#skip-approvals)            | While you have it on, text that fools the model can cause an ordinary action, such as an email, that nobody is asked about |
+| Payments always need your approval                                               | A website receives whatever Nod submits to it                                                                              |
+| An email can't change a standing instruction                                     | An email that matches a standing instruction triggers it, even from a spoofed sender                                       |
 
 :::caution
 The checker sees a browser step's website, control, the form it sends and typed values, never the page text Nod read, and it doesn't check the links Nod opens or fetches. Text that fools the model could still use those paths.

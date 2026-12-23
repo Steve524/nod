@@ -53,6 +53,7 @@ import { usePresentations } from '../hooks/use-presentations';
 import { classifyVerificationReply, securityCodeIn } from '../../shared/verification-code';
 import { ChatTools } from '../components/chat-tools';
 import { ServiceLogo } from '../components/service-logo';
+import { SkipApprovalsButton, SkipApprovalsLine } from '../components/skip-approvals';
 import { Composer, type ComposerHandle, type ComposerSendResult } from '../components/composer';
 import type { Bot } from '../lib/bots';
 import { usePanel } from '../components/bots';
@@ -842,6 +843,13 @@ export function Chat({
   const audioPreviews = useRef(new Map<string, string>());
   const [stopping, setStopping] = useState(false);
   const composer = useRef<ComposerHandle>(null);
+  const skipsApprovals = state.skipApprovals?.includes(chat?.id ?? state.threadId) ?? false;
+  const skipApprovals = {
+    name: chat?.name ?? 'Nod',
+    threadId: state.threadId,
+    botId: chat?.id,
+    onChanged: refresh,
+  };
   const emptyChat = Boolean(chat) && state.messages.length === 0;
   useEffect(() => {
     if (emptyChat) requestAnimationFrame(() => composer.current?.focus());
@@ -3560,6 +3568,7 @@ export function Chat({
               remove it in <a href="/usage">Usage</a>, or ask Nod here.
             </Notice>
           )}
+          {skipsApprovals && <SkipApprovalsLine {...skipApprovals} />}
           <div
             onInputCapture={() => {
               unreadPositioned.current = currentUnreadVisit.current;
@@ -3571,6 +3580,7 @@ export function Chat({
               key={`${ownerId}.${threadId}.${chat?.id ?? ''}`}
               active={visible}
               name={chat?.name ?? 'Nod'}
+              tools={!skipsApprovals && <SkipApprovalsButton {...skipApprovals} />}
               placeholder={chat ? `Message ${chat.name}` : undefined}
               ref={composer}
               draftKey={`nod.chat-draft.${ownerId}.${threadId}${chat ? `.${chat.id}` : ''}`}

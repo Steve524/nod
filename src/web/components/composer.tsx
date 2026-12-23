@@ -112,6 +112,7 @@ interface ComposerProps {
   requestedAttachment?: { id: string; artifact: Artifact };
   onAttachmentHandled?(id: string): void;
   modelControl?: ReactNode;
+  tools?: ReactNode;
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
@@ -139,6 +140,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     privateReply = false,
     requestedAttachment,
     onAttachmentHandled,
+    tools,
   },
   ref,
 ) {
@@ -1271,6 +1273,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             />
           </div>
           <div className="composer-right">
+            {!hasRecording && tools}
             {!hasRecording && (
               <Button
                 type="button"

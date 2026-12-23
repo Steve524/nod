@@ -1550,6 +1550,10 @@ export async function clearChatContext(
       [thread.id, ownerId],
     );
     await client.query(
+      'DELETE FROM skip_approvals WHERE owner_id=$1 AND thread_id=$2 AND chat_id=$2',
+      [ownerId, thread.id],
+    );
+    await client.query(
       'UPDATE preferences SET phone_offer_turn=NULL WHERE owner_id=$1 AND phone_offer_turn IS NOT NULL',
       [ownerId],
     );

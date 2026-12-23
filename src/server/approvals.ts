@@ -133,6 +133,7 @@ type TurnRow = {
   prompt: string;
   background: boolean;
   channel: string;
+  proactive: boolean;
 };
 
 const notRun = (error: unknown) =>
@@ -180,7 +181,7 @@ function confirmedOutcome(
 async function turnRow(client: PoolClient, turnId: string) {
   return (
     await client.query<TurnRow>(
-      "SELECT id,thread_id,to_jsonb(turns)->>'task_id' AS task_id,source,to_jsonb(turns)->>'source_id' AS source_id,parent_turn_id,message_id,prompt,background,channel FROM turns WHERE id=$1 AND owner_id=$2",
+      "SELECT id,thread_id,to_jsonb(turns)->>'task_id' AS task_id,source,to_jsonb(turns)->>'source_id' AS source_id,parent_turn_id,message_id,prompt,background,channel,COALESCE((to_jsonb(turns)->>'proactive')::boolean,false) AS proactive FROM turns WHERE id=$1 AND owner_id=$2",
       [turnId, ownerId],
     )
   ).rows[0];
@@ -254,6 +255,34 @@ async function workOf(
   );
 }
 
+const taskCheck = (turn: TurnRow) =>
+  turn.source === 'resume' && String(turn.source_id ?? '').startsWith('task-check:');
+
+async function ownerConversation(client: PoolClient, chain: TurnRow[]) {
+  const root = chain.at(-1)!;
+  const current = chain.slice(0, chain.findIndex((turn) => turn.source === 'user') + 1);
+  if (
+    root.source !== 'user' ||
+    !root.message_id ||
+    chain.some((turn) => turn.channel !== 'web' || turn.proactive) ||
+    current.some(taskCheck)
+  )
+    return undefined;
+  const ids = [...new Set(chain.flatMap((turn) => (turn.message_id ? [turn.message_id] : [])))];
+  const { rows } = await client.query<{ bot_id: string | null }>(
+    "SELECT bot_id FROM messages WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND thread_id=$3 AND role='user'",
+    [ids, ownerId, root.thread_id],
+  );
+  const chats = new Set(rows.map((row) => row.bot_id ?? root.thread_id));
+  if (rows.length !== ids.length || chats.size !== 1) return undefined;
+  return {
+    threadId: root.thread_id,
+    chatId: [...chats][0]!,
+    turnId: root.id,
+    messageId: root.message_id,
+  };
+}
+
 export async function turnOrigin(turnId: string) {
   const client = await pool.connect();
   let failed = false;
@@ -281,10 +310,10 @@ export async function turnOrigin(turnId: string) {
             ]),
           ]
         : [];
-    const scheduledResume =
-      current.source === 'resume' && String(current.source_id ?? '').startsWith('task-check:');
+    const scheduledResume = taskCheck(current);
     return {
       taskId: current.task_id,
+      conversation: await ownerConversation(client, chain),
       source: origin.source,
       scheduledResume,
       messageIds: said,
@@ -460,8 +489,7 @@ export async function createApprovals(
         ).rows[0];
         if (!steering) throw new Error('This action needs a direct request from the user.');
       }
-      const scheduledResume =
-        current.source === 'resume' && String(current.source_id ?? '').startsWith('task-check:');
+      const scheduledResume = taskCheck(current);
       const background =
         !steering && (['event', 'schedule'].includes(origin.source) || scheduledResume);
       let authorMessageId: string | null;

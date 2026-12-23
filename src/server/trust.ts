@@ -24,6 +24,13 @@ import {
 
 import { createTrustReview } from './trust-review.ts';
 import { recordedTitle } from './action-presentation.ts';
+import {
+  canSkipApproval,
+  recentlyDeclined,
+  skipApprovalsOn,
+  skipChoices,
+  skipInstructions,
+} from './skip-approvals.ts';
 import { shorten } from '../shared/text.ts';
 import { spendingLimitReached } from './ledger.ts';
 import {
@@ -420,7 +427,67 @@ export function createTrust(options: {
                       },
                     }
                   : { reason: 'unrequested' };
+    if (asked.reason === 'unrequested' && !change && (await skipped()))
+      return { confirm: false, basis: { kind: 'skipped' }, ...revision };
     return { confirm: true, ...revision, ...instructionChange, ...asked };
+
+    async function skipped() {
+      const conversation = origin!.conversation;
+      if (
+        !conversation ||
+        !canSkipApproval(action, args) ||
+        !(await skipApprovalsOn(pool, ownerId, conversation))
+      )
+        return false;
+      const conversationWords = async () =>
+        origin!.taskId
+          ? (
+              await recentOwnerWords(
+                pool,
+                ownerId,
+                turn.threadId,
+                [conversation.messageId],
+                null,
+                conversation.turnId,
+              )
+            ).words.userMessages
+          : undefined;
+      const conversationMessages = await conversationWords();
+      const declinedActions = await recentlyDeclined(pool, ownerId, conversation.threadId);
+      const kind = await classifyReply(
+        'skipApproval',
+        skipInstructions,
+        skipChoices,
+        {
+          ...input,
+          ...(conversationMessages ? { conversationMessages } : {}),
+          ...(declinedActions.length ? { declinedActions } : {}),
+        },
+        signal,
+        0.9,
+      ).catch((error: unknown) => {
+        if (!signal?.aborted) logFailure('skip_approvals_check_failed', error);
+        return 'uncertain' as const;
+      });
+      signal?.throwIfAborted();
+      unchanged();
+      if (kind !== 'ordinary') return false;
+      if (
+        JSON.stringify([(await context()).words, await conversationWords()]) !==
+        JSON.stringify([words, conversationMessages])
+      )
+        return false;
+      const granted = await withTurnLock(turn.turnId, async (client) => {
+        if (!(await skipApprovalsOn(client, ownerId, conversation, true))) return false;
+        await client.query(
+          'UPDATE turns SET outside_action_at=COALESCE(outside_action_at,now()) WHERE id=$1 AND owner_id=$2',
+          [turn.turnId, ownerId],
+        );
+        return true;
+      });
+      unchanged();
+      return granted;
+    }
   }
 
   async function inNod(turn: TurnRef) {
@@ -501,8 +568,8 @@ export function createTrust(options: {
     choices: Array<{ value: Value; description: string }>,
     input: Record<string, unknown>,
     signal?: AbortSignal,
+    minProbability = 0.99,
   ): Promise<Value | 'uncertain'> {
-    const minProbability = 0.99;
     const question: DecisionQuestion = {
       minProbability,
       uncertainValue: 'uncertain',

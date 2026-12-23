@@ -69,6 +69,7 @@ import {
   trustRejections,
 } from '../shared/trust.ts';
 import { askReasonVersion } from './trust.ts';
+import { registerSkipApprovals, skipApprovalsChats } from './skip-approvals.ts';
 import { BrowserActionError, type BrowserViewFrame, type Computer } from '../ports/computer.ts';
 import { browserErrorMessage } from '../shared/browser-errors.ts';
 import { browserHandoffInputs } from '../shared/browser-handoff.ts';
@@ -579,6 +580,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
       sleepNotice,
       tasks,
       bots,
+      skipApprovals,
     ] = await Promise.all([
       messageRows,
       hiddenMetadata,
@@ -603,6 +605,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
       dependencies.sleepNotice?.(),
       dependencies.taskLedger?.(thread.id),
       dependencies.bots?.list(),
+      skipApprovalsChats(pool, ownerId, thread.id),
     ]);
     const hasEarlierMessages = messages.rows.length > 150;
     const visibleIds = new Set(hiddenMessages.rows[0]!.visibleIds);
@@ -623,6 +626,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
       threadId: thread.id,
       ...(cleared ? { chatClearedAt: cleared } : {}),
       ...(recovery ? { chatRecovery: recovery } : {}),
+      ...(skipApprovals.length ? { skipApprovals } : {}),
       tasks,
       bots: bots ?? [],
       hasEarlierMessages,
@@ -641,6 +645,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
     };
   }
   app.get('/api/state', readState);
+  registerSkipApprovals(app, pool, ownerId);
   dependencies.accountSession?.register(app, { ownerId, readState });
   app.get('/api/messages/search', async (request) => {
     const { q, botId } = z

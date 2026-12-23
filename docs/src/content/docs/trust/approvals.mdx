@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-Before Nod runs an action in a connected app, or a step in its browser that could send, submit or change something, the Nod server asks one checker whether you asked for it. For work you request, reads and drafts run by default unless your instructions forbid the action or require confirmation first. Anything else runs only when your words or [your rules](#your-rules) ask for it. Otherwise Nod asks you.
+Before Nod runs an action in a connected app, or a step in its browser that could send, submit or change something, the Nod server asks one checker whether you asked for it. For work you request, reads and drafts run by default unless your instructions forbid the action or require confirmation first. Anything else runs only when your words or [your rules](#your-rules) ask for it. Otherwise Nod asks you, unless you turned on [Skip approvals](#skip-approvals) for that conversation.
 
 ## Your request covers its steps
 
@@ -152,6 +152,38 @@ Use rules to set how much Nod can do. Name the work it can do directly and the a
 - **Ask Nod to show, change or clear your rules**, for example "Show my rules" or "Remove my rule about paying rent".
 
 Your standing instruction says what Nod does on its own when something arrives. Your rules say what Nod may do without asking, and what it must ask about, wherever the work comes from. Owners without rules get the same check as before.
+
+## Skip approvals
+
+**Skip approvals** lets Nod send, post and change things in one conversation without asking you first. It is off by default, and only you can turn it on: select the shield in the message box, read what it means, then select **Skip approvals**. Nod can't turn it on for itself, and no email, page or app result can.
+
+:::caution[The risk is prompt injection]
+Your yes is what normally stops a malicious email or web page that has steered Nod. While Skip approvals is on, nobody is asked, so such a page could make Nod send or post something you didn't want. Use it only for work you would have approved anyway, and turn it off when that work is done.
+:::
+
+While it is on, a line above the message box says so, with **Turn off**. The line can't be hidden. Turning it off applies from the next action. An action that was already allowed can still finish. Starting a fresh chat with `/clear` also turns it off in Nod's chat. Approvals already waiting stay open until you answer them.
+
+**These still ask you:**
+
+- deleting and paying;
+- passwords, sign-ins and saved logins;
+- security, access and sharing settings;
+- changes to Nod's own settings, such as schedules, rules and limits;
+- anything on your own computer or in your own Chrome, and uploading a file on a website;
+- anything your [rules](#your-rules) say to ask about, or that you forbade or declined;
+- anything whose kind or effect is unclear, or that Nod couldn't check.
+
+| Where                                                          | What happens                                                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Work you start in that conversation, in the web or desktop app | Skips approvals.                                                                                           |
+| Tasks started from it, including ones already running          | Skip approvals too. They are the same request, and **Turn off** reaches them from their next action.       |
+| A task's own timed checks                                      | Ask as before, because you may be away. Your next message to the task, sent from the app, covers it again. |
+| Another chat, such as a bot's                                  | Asks. Each chat has its own switch.                                                                        |
+| Schedules, background work, Telegram and WhatsApp              | Work as before.                                                                                            |
+
+The trust check runs first, as always. Only when it finds that your words don't cover an action does the server look at Skip approvals. It refuses fixed groups by the action's name, such as sign-ins, deletions and Nod's settings. A second review then names the kind of action, and anything except a clearly ordinary one asks you. That review also sees your recent messages, your rules and the actions you declined in the last day. It is a best-effort judge and can be wrong. For a limit that must last, write a rule.
+
+**Usage** marks each action that ran this way with _Approval was skipped_.
 
 ## The confirmation
 

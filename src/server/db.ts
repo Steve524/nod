@@ -79,6 +79,11 @@ export async function initializeDatabase() {
     ALTER TABLE threads ADD COLUMN IF NOT EXISTS observer_session_id uuid NOT NULL DEFAULT gen_random_uuid();
     ALTER TABLE threads ADD COLUMN IF NOT EXISTS chat_restarted_at timestamptz;
     ALTER TABLE threads ADD COLUMN IF NOT EXISTS chat_cleared_at timestamptz;
+    CREATE TABLE IF NOT EXISTS skip_approvals (
+      owner_id text NOT NULL, thread_id uuid NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      chat_id uuid NOT NULL, enabled_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (owner_id,thread_id,chat_id)
+    );
     CREATE TABLE IF NOT EXISTS turns (
       id uuid PRIMARY KEY, owner_id text NOT NULL, thread_id uuid NOT NULL REFERENCES threads(id),
       session_id uuid NOT NULL, source text NOT NULL, source_id text, message_id uuid, prompt text NOT NULL,
