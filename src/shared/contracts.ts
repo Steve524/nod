@@ -277,6 +277,7 @@ export interface AppState {
   eventRevision?: string;
   chatRecovery?: { turnId: string };
   chatClearedAt?: string;
+  skipApprovals?: string[];
   tasks?: Task[];
   bots?: Bot[];
   threadId: string;

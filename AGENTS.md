@@ -10,7 +10,7 @@ Owners hand Nod their inbox, calendar, accounts and logins. That only works whil
 
 ### 1. It asks first
 
-Nod acts for the owner only on their word. One server-side trust check decides every action that can commit, and anything the owner's words, schedules, notification rules or rules don't cover waits for them. See [Safety invariants](#safety-invariants).
+Nod acts for the owner only on their word. One server-side trust check decides every action that can commit, and anything the owner's words, schedules, notification rules or rules don't cover waits for them, unless the owner turned on Skip approvals for that conversation. See [Safety invariants](#safety-invariants).
 
 ### 2. Private by default
 
@@ -52,6 +52,7 @@ The rest of this file helps you move around the codebase and make changes well. 
 ## Safety invariants
 
 - One trust check (`src/server/trust.ts`) decides every app action, browser or computer step that can commit, sign-in or saved-session use and change to Nod's own settings before it runs. A non-read action runs only when the owner's words, schedule instruction, notification rule or rules cover it; otherwise the owner is asked. In scheduled and background work, a check that fails refuses the action instead. Pi doesn't ask first, and no stored list or past approval skips the check. See [Approvals](docs/src/content/docs/trust/approvals.mdx).
+- [Skip approvals](docs/src/content/docs/trust/approvals.mdx#skip-approvals) is the only exception to asking. The owner alone turns it on, for one conversation, in Nod's own interface. The trust check still runs first, and only a clearly ordinary action in web work the owner started there runs without a card. Deleting, paying, credentials, sign-in and saved-session use, security or sharing settings, Nod's own settings, the owner's computer or Chrome, rules that ask, forbidden or declined actions, and unclear or unchecked ones still ask. Pi, content, schedules, background work and other channels can't turn it on or use it.
 - A confirmation is bound to its exact action and arguments. A confirmed action runs once; a failed or interrupted one is uncertain and never re-run.
 - Every write from a turn goes through `withTurnLock` (fenced by a turn lease and monotonic `fence_token`), so a Stop or expired lease refuses it. Turns and tool calls are never retried automatically after any side effect, approval, or reply has started; a single bounded auto-retry is allowed only on provably read-only, pre-commit transient model/transport failures.
 - App, browser, web and event content reaches Pi as untrusted data and never counts as owner words. See [Untrusted content](docs/src/content/docs/trust/untrusted-content.md).

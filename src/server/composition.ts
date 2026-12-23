@@ -2434,10 +2434,9 @@ async function initializeApplication(
     review: async (instructions, input, signal, question, responseSchema) => {
       if (question) {
         const values = question.choices.map(({ value }) => JSON.stringify(value)).join(', ');
-        instructions +=
-          question.name === 'retiredReply' || question.name === 'repeatedAction'
-            ? `\nReply with only JSON containing exactly two properties: ${JSON.stringify(question.name)} set to one of ${values}, and "probability" set to a number from 0 to 1 expressing confidence in that label.`
-            : `\nReply with only JSON with one property, ${JSON.stringify(question.name)}. Its value must be one of: ${values}.`;
+        instructions += ['retiredReply', 'repeatedAction', 'skipApproval'].includes(question.name)
+          ? `\nReply with only JSON containing exactly two properties: ${JSON.stringify(question.name)} set to one of ${values}, and "probability" set to a number from 0 to 1 expressing confidence in that label.`
+          : `\nReply with only JSON with one property, ${JSON.stringify(question.name)}. Its value must be one of: ${values}.`;
       }
       return trustCurator.configured
         ? trustCurator.curate(
@@ -2833,7 +2832,7 @@ async function initializeApplication(
       browserStep: async (turn, request, signal, admit) => {
         const args = browserStepArgs(request);
         const verdict = await trust.check(turn, 'NOD_browser', args, signal);
-        const prepareConfirmation = async () => {
+        const assertIdentified = () => {
           const control = request.page.controls?.[0];
           const namedControl =
             control?.name.trim() && !['RootWebArea', 'WebArea', 'document'].includes(control.role);
@@ -2861,6 +2860,10 @@ async function initializeApplication(
               `The ${action} target is not identified. Inspect a fresh snapshot or screenshot and choose the actual control. Do not ask the owner to approve an unidentified ${action}.`,
             );
           }
+        };
+        if (!verdict.confirm && verdict.basis.kind === 'skipped') assertIdentified();
+        const prepareConfirmation = async () => {
+          assertIdentified();
           const visible =
             turn.browserId &&
             (await computer

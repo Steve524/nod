@@ -6,6 +6,7 @@ export type TrustBecause =
   | { kind: 'message'; text: string; whole?: true }
   | { kind: 'schedule' | 'standing' | 'rule'; text: string }
   | { kind: 'approved' }
+  | { kind: 'skipped' }
   | { kind: 'scheduleApproval' };
 
 export const askReasons = [
@@ -83,6 +84,7 @@ export function actionText(action: Pick<TrustAction, 'label' | 'target'>) {
 
 export function becauseText(reason: TrustBecause) {
   if (reason.kind === 'approved') return 'You approved it';
+  if (reason.kind === 'skipped') return 'Approval was skipped';
   if (reason.kind === 'scheduleApproval') return 'You approved this schedule';
   if (reason.kind === 'message' && reason.whole) return 'You asked for it';
   const quote = `“${reason.text}”`;

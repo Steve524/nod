@@ -40,6 +40,7 @@ Only the server holds keys and decides what runs. The model, the workspace and a
 - Only your messages, a schedule's instruction, your standing instruction, your rules and your approvals carry authority. Pages, emails, files and tool results can't create permission.
 - To run an action, the checker must quote the words that allow it. The server checks those words are in what the checker was shown, and asks you when they aren't. Usage shows them next to the action.
 - App actions beyond reads and drafts need a review match against your request or your yes. See [Approvals](/trust/approvals/).
+- [Skip approvals](/trust/approvals/#skip-approvals) is the one exception. The owner can turn it on for one conversation, only through an owner-authenticated request from the app. It lets an ordinary action run without a yes in work the owner started there. Deleting, paying, credentials, sign-ins, security and sharing settings, Nod's own settings, the owner's own computer, rules to ask first and unclear actions still ask. It weakens protection against prompt injection in that conversation, because nobody reviews the action.
 - A confirmation is bound to the exact action and arguments, and runs once.
 - Background work Nod starts itself reads and drafts, and does only what your [standing instruction](/trust/approvals/#standing-instructions) asks. Anything else waits for your yes unless one of your [rules](/trust/approvals/#your-rules) allows it, a rule to ask first makes Nod ask even when the instruction covers the action, and a payment always needs your approval.
 
