@@ -45,12 +45,14 @@ export default function ComposerModelMenu({ chat }: { chat?: Bot }) {
   const shown = connections.find((item) => item.id === tab) ?? connections[0];
   const rows = (words.length ? connections : shown ? [shown] : []).flatMap((connection) =>
     connection.models
-      .filter((item) =>
-        words.every((word) =>
-          `${item.name} ${item.id} ${connection.label} ${modelProviderNames[connection.provider]}`
-            .toLowerCase()
-            .includes(word),
-        ),
+      .filter(
+        (item) =>
+          (!chat || !item.audio) &&
+          words.every((word) =>
+            `${item.name} ${item.id} ${connection.label} ${modelProviderNames[connection.provider]}`
+              .toLowerCase()
+              .includes(word),
+          ),
       )
       .map((item) => ({ connection, item, key: `${connection.id}:${item.id}` })),
   );
@@ -155,7 +157,7 @@ export default function ComposerModelMenu({ chat }: { chat?: Bot }) {
               aria-labelledby="composer-model-effort-label"
               orientation="vertical"
               value={[selected.effort]}
-              onValueChange={([next]) => next && void save({ ...selected, effort: next })}
+              onValueChange={([next]) => next && void save({ ...selected, effort: next, fast })}
             >
               {model.efforts.map((level) => (
                 <Toggle key={level} value={level} disabled={busy} className="composer-model-row">
