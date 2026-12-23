@@ -3533,9 +3533,15 @@ test(
           await asks(turn, 'uncertain');
           probability = 1;
           rule = true;
+          await db.pool.query(
+            `INSERT INTO preferences(owner_id,rules) VALUES($1,'Always ask before email.')
+             ON CONFLICT (owner_id) DO UPDATE SET rules=EXCLUDED.rules`,
+            [ownerId],
+          );
           const before = asked.length;
           await asks(turn, 'an owner rule');
           assert.equal(asked.length, before);
+          await db.pool.query("UPDATE preferences SET rules='' WHERE owner_id=$1", [ownerId]);
           await finish(turn.turnId, 'succeeded');
         });
 
