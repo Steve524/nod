@@ -24,7 +24,7 @@ COPY tsconfig.json vite.config.ts index.html ./
 COPY scripts/css-imports.mjs ./scripts/
 COPY src ./src
 COPY public ./public
-RUN pnpm exec vite build && rm -r src/web
+RUN NOD_SIZE_LIMITS=warn pnpm exec vite build && rm -r src/web
 
 FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
 RUN apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 && apt-get install -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -y --no-install-recommends ca-certificates \

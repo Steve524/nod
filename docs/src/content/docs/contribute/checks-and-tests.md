@@ -62,6 +62,8 @@ The desktop build uses the React progress screen to make the initial HTML. Test 
 
 The build saves Brotli copies of web startup files of 1,024 bytes or more. The Brotli check counts smaller files at their full size. The web server can also compress files on request with Brotli or gzip. It tells the browser not to store the entry HTML because the page can change when the user signs in. The desktop app omits the Brotli copies and the small web fonts. It serves local assets without compression.
 
+A build that exceeds a web limit fails. `pnpm start` and the self-host image set `NOD_SIZE_LIMITS=warn`, so an owner's build prints the same message and continues.
+
 If the build exceeds a limit, check which imports brought a page or a tool into startup. Load the feature and its styles when the user opens it. Keep shared controls and styles available to all the pages that use them.
 
 Check the Network panel with an empty browser cache and again after a reload. Include scripts and styles that load after the session check. Check a text chat first. Then open a chat with HTML, audio, stickers and a chart to check the files that load on demand. Check that the composer accepts input while the chart loads. Open the bot settings and the avatar editor. Check that Escape closes each panel and that the name field has focus when you create a bot. The browser can reuse versioned files until a build changes their names.

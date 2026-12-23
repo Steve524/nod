@@ -34,7 +34,8 @@ try {
     readFile('node_modules/.pnpm/lock.yaml', 'utf8').catch(() => ''),
   ]);
   if (wanted !== installed) await run('pnpm', ['install', '--frozen-lockfile', '--prod=false']);
-  if (production) await run('pnpm', ['run', 'build']);
+  if (production)
+    await run('pnpm', ['exec', 'vite', 'build'], { ...process.env, NOD_SIZE_LIMITS: 'warn' });
   const { stdout } = await promisify(execFile)('docker', ['info', '--format', '{{.NCPU}}']);
   const dockerCpus = Number(stdout.trim());
   if (!Number.isInteger(dockerCpus) || dockerCpus < 1)
