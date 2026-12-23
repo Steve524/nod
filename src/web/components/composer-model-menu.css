@@ -1,6 +1,12 @@
 .composer-model-popup > .notice {
   margin: 8px;
 }
+.composer-model-picker {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
 .composer-model-rail {
   display: flex;
   flex: none;
@@ -53,6 +59,7 @@
 }
 .composer-model-options,
 .composer-model-efforts > [role='group'] {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -150,11 +157,11 @@
   outline-offset: -2px;
 }
 @media (max-width: 640px) {
-  .composer-model-list {
-    height: 240px;
+  .composer-model-picker {
+    flex: 1 1 224px;
   }
   .composer-model-efforts {
-    flex: 1 0 100%;
+    flex: 1 1 285px;
     border-top: 1px solid var(--color-border-secondary);
     border-left: 0;
   }

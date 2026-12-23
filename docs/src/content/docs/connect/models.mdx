@@ -72,12 +72,15 @@ To change the model or the effort for a chat, select the model name in the messa
 
 Fast mode gives you the same model with quicker replies at a higher price. Select the model name in the message box, then select **Fast**. A bolt next to the name shows that it's on. **Fast** is unavailable when the model has no fast mode on that connection.
 
-| Connection          | Models with fast mode                             | Cost                                                                             |
-| ------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| OpenAI API          | GPT-5.4 and later models that OpenAI lists for it | 2× the standard token price, or 2.5× for GPT-5.5                                 |
-| Anthropic API       | Claude Opus 5.5 and Claude Fable 5.2              | 2× the standard token price                                                      |
-| ChatGPT sign-in     | Models your account lists with a fast tier        | Uses more of your plan                                                           |
-| Claude Code sign-in | Claude Opus 5.5                                   | Billed to your Claude usage credits, not your plan. Turn on usage credits first. |
+| Connection          | Models with fast mode                             | Cost                                                                                   |
+| ------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| OpenAI API          | GPT-5.4 and later models that OpenAI lists for it | 2× the standard token price, or 2.5× for GPT-5.5                                       |
+| Anthropic API       | Claude Opus 5.5 and Claude Fable 5.2              | 2× the standard token price                                                            |
+| ChatGPT sign-in     | Models your account lists with a fast tier        | Uses more of your plan                                                                 |
+| Claude Code sign-in | Claude Opus 5.5                                   | Billed to your Claude usage credits, not your plan. Turn on usage credits first.       |
+| OpenAI-compatible   | Models the server lists with a priority tier      | Set by your server. With a custom price, Nod counts 2× that price, or 2.5× for GPT-5.5 |
+
+If your server adds fast models after you connect it, open the **…** menu beside it in **Settings > Models** and select **Reload models**.
 
 Fast mode applies only to replies in chat. Schedules, background work, trust checks and backup models run at standard speed. Switching speed starts a new prompt cache, so the next message can cost more.
 

@@ -353,6 +353,21 @@ function gatewayThinking(
   return effortMap(offered, mandatory);
 }
 
+function fastModelIds(list: unknown) {
+  return new Set(
+    entries(
+      list,
+      z.object({
+        id: z.string().optional(),
+        slug: z.string().optional(),
+        service_tiers: z.array(z.object({ id: z.string() })),
+      }),
+    )
+      .filter((model) => model.service_tiers.some(({ id }) => id === 'priority'))
+      .map((model) => model.slug ?? model.id),
+  );
+}
+
 let endpointConnections: Dispatcher1Wrapper | undefined;
 const keyless = 'nod-no-key';
 const ollamaShowSchema = z.object({
@@ -539,12 +554,18 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
       })
         .then((response) => (response.ok ? response.json() : undefined))
         .catch(() => undefined);
-    const [version, studio] = await Promise.all([
+    const [version, studio, codex] = await Promise.all([
       serverJson('/api/version'),
       provider === 'compatible' ? serverJson('/api/v1/models') : undefined,
+      provider === 'compatible'
+        ? serverJson(`${found.url.slice(root.length)}/models?client_version=nod`)
+        : undefined,
     ]);
     const native =
       provider === 'bifrost' ? nativeFormats(version, root, await runtime()) : undefined;
+    const fast = fastModelIds(
+      z.object({ models: z.array(z.unknown()) }).safeParse(codex).data?.models ?? [],
+    );
     const ollama = z.object({ version: z.string() }).safeParse(version).success;
     const running = ollama ? await serverJson('/api/ps') : undefined;
     const loadedModels = entries(
@@ -600,20 +621,20 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
                   .filter((model) => model.name === entry.id || model.model === entry.id)
                   .map((model) => model.context_length)),
           );
-          return [
-            definition({
-              id: entry.id,
-              name: entry.id,
-              provider,
-              ...(native?.(entry.id) ?? chatFormat(found.url)),
-              reasoning: !!thinkingLevelMap,
-              thinkingLevelMap,
-              input: known?.images || price?.supports_vision ? ['text', 'image'] : ['text'],
-              contextWindow,
-              maxTokens: Math.min(32_768, Math.floor(contextWindow / 2)),
-              cost: bifrostCost(price),
-            } as Model<Api>),
-          ];
+          const listing = definition({
+            id: entry.id,
+            name: entry.id,
+            provider,
+            ...(native?.(entry.id) ?? chatFormat(found.url)),
+            reasoning: !!thinkingLevelMap,
+            thinkingLevelMap,
+            input: known?.images || price?.supports_vision ? ['text', 'image'] : ['text'],
+            contextWindow,
+            maxTokens: Math.min(32_768, Math.floor(contextWindow / 2)),
+            cost: bifrostCost(price),
+          } as Model<Api>);
+          if (fast.has(entry.id)) listing.choice.fast = true;
+          return [listing];
         }),
       );
       models.push(...batch.flat());
@@ -1148,23 +1169,13 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
             id: z.string().optional(),
             slug: z.string().optional(),
             visibility: z.string().optional(),
-            service_tiers: z
-              .array(z.object({ id: z.string() }))
-              .optional()
-              .catch(undefined),
           }),
         );
         const ids = new Set(
           list.filter((m) => !m.visibility || m.visibility === 'list').map((m) => m.slug ?? m.id),
         );
-        const fast = new Set(
-          list
-            .filter(
-              (m) =>
-                method === 'subscription' && m.service_tiers?.some(({ id }) => id === 'priority'),
-            )
-            .map((m) => m.slug ?? m.id),
-        );
+        const fast =
+          method === 'subscription' ? fastModelIds(data.models) : new Set<string | undefined>();
         return (await select(ids)).map((model) => {
           const listed = definition(model);
           return fast.has(model.id)
@@ -1552,7 +1563,7 @@ export async function createPiModelRuntime(
     const companion = audio && !audio.active ? textModel : undefined;
     const { model: standard } = modelContext(companion ?? model, limits);
     const fast = access.fast && standard.id === access.definition.choice.id;
-    const target = fast && access.provider === 'anthropic' ? fastPriced(standard) : standard;
+    const target = fast && access.provider !== 'openai' ? fastPriced(standard) : standard;
     const original = audio?.context ?? context;
     const sharePrefix = options?.cacheRetention !== 'none';
     const caching = sharePrefix && !subscription;
@@ -1699,7 +1710,7 @@ export async function createPiModelRuntime(
         if (fast)
           Object.assign(
             body,
-            access.provider === 'openai' ? { service_tier: 'priority' } : { speed: 'fast' },
+            access.provider === 'anthropic' ? { speed: 'fast' } : { service_tier: 'priority' },
           );
         if (caching && hasApi(target, 'anthropic-messages'))
           anthropicCache(body, prefixes[0], sharedSystemPrompt, helperContext?.());
