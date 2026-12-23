@@ -19,7 +19,7 @@ function speedNote(source: ModelConnection, model: ModelChoice) {
     return source.provider === 'anthropic'
       ? 'Fast is billed to your Claude usage credits'
       : 'Fast uses more of your ChatGPT plan';
-  if (source.provider === 'compatible') return 'Fast can cost more or use more of your plan';
+  if (source.provider === 'compatible') return 'Fast can cost more';
   return `Fast costs ${fastPriceMultiplier(model.id)}× per token`;
 }
 
@@ -139,7 +139,9 @@ export default function ComposerModelMenu({ chat }: { chat?: Bot }) {
                     disabled={busy || (item.audio && !item.textModelName)}
                     onClick={() => void choose(connection, item)}
                   >
-                    <ModelProviderLogo provider={connection.provider} />
+                    {words.length > 0 && connections.length > 1 && (
+                      <ModelProviderLogo provider={connection.provider} />
+                    )}
                     <span>{item.name}</span>
                     {key === selectedKey && <Check size={14} />}
                   </Autocomplete.Item>
