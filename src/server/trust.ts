@@ -113,6 +113,179 @@ export function createTrust(options: {
   const review = createTrustReview(options);
   const readSourceCache = new Map<string, TrustBasis>();
 
+  const savedPreferences = async () =>
+    (
+      await pool.query<{ notification_rule: string; rules: string; time_zone: string | null }>(
+        'SELECT notification_rule,rules,time_zone FROM preferences WHERE owner_id=$1',
+        [ownerId],
+      )
+    ).rows[0];
+
+  async function decide(
+    words: TrustWords,
+    action: string,
+    args: Record<string, unknown>,
+    options: {
+      signal?: AbortSignal;
+      instruction?: OwnerInstructions;
+      change?: Pick<InstructionChange, 'before' | 'changes' | 'after'>;
+      previousEvidence?: OwnerInstructions;
+      replacementNeedsApproval?: boolean;
+    } = {},
+  ) {
+    const { signal, instruction, change, previousEvidence, replacementNeedsApproval } = options;
+    const rules = words.userRules;
+    const input = JSON.parse(
+      JSON.stringify({
+        ...words,
+        ...(words.userMessages
+          ? {
+              userMessages: words.userMessages.map(({ id, ...message }) => ({
+                ...message,
+                text:
+                  message.text.length > 8_000
+                    ? `${message.text.slice(0, 4_000)}\n...[${message.text.length - 8_000} characters omitted]...\n${message.text.slice(-4_000)}`
+                    : message.text,
+              })),
+            }
+          : {}),
+        ...(words.scheduledInstructions
+          ? {
+              scheduledInstructions: instructionMessages(instruction!),
+            }
+          : {}),
+        action: { name: action, arguments: args },
+        ...(change
+          ? {
+              instructionChange: {
+                before: change.before,
+                changes: change.changes,
+                after: change.after,
+                ...(previousEvidence
+                  ? {
+                      previousInstructions: instructionMessages(previousEvidence),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+      }),
+    ) as Record<string, unknown>;
+    const replacesInstruction = Boolean(
+      change && (action === 'NOD_schedule_create' || typeof change.changes.prompt === 'string'),
+    );
+    const sources = validTrustSources(
+      {
+        ...words,
+        action: { name: action, arguments: args },
+      },
+      { replacesInstruction },
+    );
+    const instructions = [
+      checkInstructions,
+      ...(words.scheduledInstructions || change ? [ownerInstructionPolicy] : []),
+      ...(rules || 'currentRules' in args ? [rulesInstructions] : []),
+    ].join('\n');
+    let failure: { error: unknown } | undefined;
+    const answer = replacementNeedsApproval
+      ? { run: false }
+      : await review(instructions, input, signal, undefined, trustResponseSchema(sources)).catch(
+          (error: unknown) => {
+            failure = { error };
+            if (!signal?.aborted) logFailure('trust_check_failed', error);
+            return undefined;
+          },
+        );
+    signal?.throwIfAborted();
+    const evaluated = evaluateTrustBasis(
+      answer,
+      {
+        ...words,
+        action: { name: action, arguments: args },
+      },
+      { replacesInstruction },
+    );
+    const { basis } = evaluated;
+    const verdict = (answer as { run?: unknown } | undefined)?.run;
+    if (!basis && !failure && verdict !== false)
+      logFailure('trust_check_unusable', {
+        name: 'TrustCheckUnusable',
+        code:
+          verdict === true
+            ? evaluated.reason
+              ? `basis_rejected:${evaluated.reason}`
+              : 'basis_rejected'
+            : 'no_answer',
+      });
+    return {
+      input,
+      basis,
+      verdict,
+      held: (answer as { held?: unknown } | undefined)?.held === true,
+      failure,
+      sources,
+      replacesInstruction,
+      replacementNeedsApproval,
+      rejection: 'reason' in evaluated ? evaluated.reason : undefined,
+      ruled: Boolean(rules) && (answer as { rule?: unknown } | undefined)?.rule === true,
+    };
+  }
+
+  function withoutBasis(
+    decision: Awaited<ReturnType<typeof decide>>,
+    action: string,
+    origin: { source: string; scheduledResume: boolean },
+  ): { refused: string } | { reason: TrustReason; trustCheck?: TrustCheck } {
+    const { verdict, failure, sources, rejection, ruled } = decision;
+    const { replacesInstruction, replacementNeedsApproval } = decision;
+    if (
+      (['schedule', 'event'].includes(origin.source) || origin.scheduledResume) &&
+      verdict !== false
+    ) {
+      const blocked = `"${recordedTitle(action)}" (${action})`;
+      if (replacesInstruction && verdict === true && !sources.length)
+        return {
+          refused: `The trust check couldn't allow ${blocked}: only the owner's own chat message can set or replace a schedule's instruction. It didn't run and the owner wasn't asked. Nothing was sent or changed. To change it, the owner sends Nod a new chat message; a reply to this scheduled run doesn't count.`,
+        };
+      const failed = failure?.error as { message?: unknown; code?: unknown; status?: unknown };
+      const details = [
+        typeof failed?.code === 'string' && /^[\w-]{1,60}$/.test(failed.code)
+          ? failed.code
+          : undefined,
+        Number.isInteger(failed?.status) ? `HTTP ${failed.status}` : undefined,
+      ].filter(Boolean);
+      const cause = failure
+        ? `The review failed: ${shorten(String(failed?.message ?? failure.error), 400)}${details.length ? ` (${details.join(', ')})` : ''}`
+        : verdict === true
+          ? `The review allowed it but named no source that can allow it${rejection ? ` (${rejection})` : ''}.`
+          : 'The review gave no usable answer.';
+      return {
+        refused: `The trust check couldn't decide ${blocked}, so it didn't run and the owner wasn't asked. Nothing was sent or changed. ${cause}`,
+      };
+    }
+    return ruled
+      ? { reason: 'rule' }
+      : origin.source === 'event'
+        ? { reason: 'background' }
+        : origin.source === 'schedule'
+          ? { reason: 'schedule' }
+          : failure
+            ? { reason: 'check_failed', trustCheck: checkFailure(failure.error) }
+            : replacementNeedsApproval
+              ? {
+                  reason: 'answer_rejected',
+                  trustCheck: { rejection: 'previous_instruction_unavailable' },
+                }
+              : verdict !== false
+                ? {
+                    reason: 'answer_rejected',
+                    trustCheck: {
+                      rejection: verdict === true ? (rejection ?? 'invalid_source') : 'no_answer',
+                    },
+                  }
+                : { reason: 'unrequested' };
+  }
+
   async function check(
     turn: TurnRef,
     action: string,
@@ -144,12 +317,7 @@ export function createTrust(options: {
     const instruction = origin.scheduleInstruction;
     const context = async () => {
       if (origin.source === 'schedule') validateScheduledInstructions(instruction);
-      const preferences = (
-        await pool.query<{ notification_rule: string; rules: string; time_zone: string | null }>(
-          'SELECT notification_rule,rules,time_zone FROM preferences WHERE owner_id=$1',
-          [ownerId],
-        )
-      ).rows[0];
+      const preferences = await savedPreferences();
       const standing =
         origin.source === 'event' ? preferences?.notification_rule.trim() : undefined;
       const rules = preferences?.rules.trim();
@@ -226,44 +394,7 @@ export function createTrust(options: {
         replacementNeedsApproval = true;
       }
     }
-    const rules = words.userRules;
     const encodedArgs = JSON.stringify(args);
-    const input = JSON.parse(
-      JSON.stringify({
-        ...words,
-        ...(words.userMessages
-          ? {
-              userMessages: words.userMessages.map(({ id, ...message }) => ({
-                ...message,
-                text:
-                  message.text.length > 8_000
-                    ? `${message.text.slice(0, 4_000)}\n...[${message.text.length - 8_000} characters omitted]...\n${message.text.slice(-4_000)}`
-                    : message.text,
-              })),
-            }
-          : {}),
-        ...(words.scheduledInstructions
-          ? {
-              scheduledInstructions: instructionMessages(instruction!),
-            }
-          : {}),
-        action: { name: action, arguments: args },
-        ...(change
-          ? {
-              instructionChange: {
-                before: change.before,
-                changes: change.changes,
-                after: change.after,
-                ...(previousEvidence
-                  ? {
-                      previousInstructions: instructionMessages(previousEvidence),
-                    }
-                  : {}),
-              },
-            }
-          : {}),
-      }),
-    ) as Record<string, unknown>;
     const unchanged = () => {
       if (JSON.stringify(args) !== encodedArgs)
         throw new Error('The proposed action changed while it was being checked.');
@@ -291,42 +422,15 @@ export function createTrust(options: {
         throw new Error('The owner rules changed while this action was being checked.');
       return { confirm: false, basis: cachedBasis, ...revision };
     }
-    const replacesInstruction = Boolean(
-      change && (action === 'NOD_schedule_create' || typeof change.changes.prompt === 'string'),
-    );
-    const sources = validTrustSources(
-      {
-        ...words,
-        action: { name: action, arguments: args },
-      },
-      { replacesInstruction },
-    );
-    const instructions = [
-      checkInstructions,
-      ...(words.scheduledInstructions || change ? [ownerInstructionPolicy] : []),
-      ...(rules || 'currentRules' in args ? [rulesInstructions] : []),
-    ].join('\n');
-    let failure: { error: unknown } | undefined;
-    const answer = replacementNeedsApproval
-      ? { run: false }
-      : await review(instructions, input, signal, undefined, trustResponseSchema(sources)).catch(
-          (error: unknown) => {
-            failure = { error };
-            if (!signal?.aborted) logFailure('trust_check_failed', error);
-            return undefined;
-          },
-        );
-    signal?.throwIfAborted();
+    const decision = await decide(words, action, args, {
+      signal,
+      instruction,
+      change,
+      previousEvidence,
+      replacementNeedsApproval,
+    });
     unchanged();
-    const evaluated = evaluateTrustBasis(
-      answer,
-      {
-        ...words,
-        action: { name: action, arguments: args },
-      },
-      { replacesInstruction },
-    );
-    const basis = evaluated.basis;
+    const { basis } = decision;
     const instructionChange = change
       ? {
           instructionChange: structuredClone({
@@ -347,17 +451,6 @@ export function createTrust(options: {
           }),
         }
       : {};
-    const verdict = (answer as { run?: unknown } | undefined)?.run;
-    if (!basis && !failure && verdict !== false)
-      logFailure('trust_check_unusable', {
-        name: 'TrustCheckUnusable',
-        code:
-          verdict === true
-            ? evaluated.reason
-              ? `basis_rejected:${evaluated.reason}`
-              : 'basis_rejected'
-            : 'no_answer',
-      });
     if (basis) {
       const latest = await context();
       if (permissionOf(latest) !== permissionOf(captured))
@@ -379,62 +472,11 @@ export function createTrust(options: {
       unchanged();
       return { confirm: false, basis, ...revision, ...instructionChange };
     }
-    if (
-      (['schedule', 'event'].includes(origin.source) || origin.scheduledResume) &&
-      verdict !== false
-    ) {
-      const blocked = `"${recordedTitle(action)}" (${action})`;
-      if (replacesInstruction && verdict === true && !sources.length)
-        throw new Error(
-          `The trust check couldn't allow ${blocked}: only the owner's own chat message can set or replace a schedule's instruction. It didn't run and the owner wasn't asked. Nothing was sent or changed. To change it, the owner sends Nod a new chat message; a reply to this scheduled run doesn't count.`,
-        );
-      const failed = failure?.error as { message?: unknown; code?: unknown; status?: unknown };
-      const details = [
-        typeof failed?.code === 'string' && /^[\w-]{1,60}$/.test(failed.code)
-          ? failed.code
-          : undefined,
-        Number.isInteger(failed?.status) ? `HTTP ${failed.status}` : undefined,
-      ].filter(Boolean);
-      const cause = failure
-        ? `The review failed: ${shorten(String(failed?.message ?? failure.error), 400)}${details.length ? ` (${details.join(', ')})` : ''}`
-        : verdict === true
-          ? `The review allowed it but named no source that can allow it${evaluated.reason ? ` (${evaluated.reason})` : ''}.`
-          : 'The review gave no usable answer.';
-      throw new Error(
-        `The trust check couldn't decide ${blocked}, so it didn't run and the owner wasn't asked. Nothing was sent or changed. ${cause}`,
-      );
-    }
-    const asked: { reason: TrustReason; trustCheck?: TrustCheck } =
-      rules && (answer as { rule?: unknown } | undefined)?.rule === true
-        ? { reason: 'rule' }
-        : origin.source === 'event'
-          ? { reason: 'background' }
-          : origin.source === 'schedule'
-            ? { reason: 'schedule' }
-            : failure
-              ? { reason: 'check_failed', trustCheck: checkFailure(failure.error) }
-              : replacementNeedsApproval
-                ? {
-                    reason: 'answer_rejected',
-                    trustCheck: { rejection: 'previous_instruction_unavailable' },
-                  }
-                : verdict !== false
-                  ? {
-                      reason: 'answer_rejected',
-                      trustCheck: {
-                        rejection:
-                          verdict === true ? (evaluated.reason ?? 'invalid_source') : 'no_answer',
-                      },
-                    }
-                  : { reason: 'unrequested' };
-    if (
-      asked.reason === 'unrequested' &&
-      (answer as { held?: unknown }).held !== true &&
-      !change &&
-      (await skipped())
-    )
+    const blocked = withoutBasis(decision, action, origin);
+    if ('refused' in blocked) throw new Error(blocked.refused);
+    if (blocked.reason === 'unrequested' && !decision.held && !change && (await skipped()))
       return { confirm: false, basis: { kind: 'skipped' }, ...revision };
-    return { confirm: true, ...revision, ...instructionChange, ...asked };
+    return { confirm: true, ...revision, ...instructionChange, ...blocked };
 
     async function skipped() {
       const conversation = origin!.conversation;
@@ -464,7 +506,7 @@ export function createTrust(options: {
         skipInstructions,
         skipChoices,
         {
-          ...input,
+          ...decision.input,
           ...(words.userMessages ? { userMessages: words.userMessages } : {}),
           ...(conversationMessages ? { conversationMessages } : {}),
           ...(declinedActions.length ? { declinedActions } : {}),
@@ -497,6 +539,45 @@ export function createTrust(options: {
       unchanged();
       return granted;
     }
+  }
+
+  async function predict(
+    situation: { background: boolean; request?: string },
+    action: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<
+    | { outcome: 'run'; basis: TrustBasis; rules: string }
+    | { outcome: 'ask'; reason: TrustReason; rules: string }
+    | { outcome: 'refuse'; rules: string }
+  > {
+    const { background, request } = situation;
+    const preferences = await savedPreferences();
+    const standing = background ? preferences?.notification_rule.trim() : undefined;
+    const rules = preferences?.rules.trim() ?? '';
+    const words: TrustWords = {
+      timeZone: preferences?.time_zone ?? 'UTC',
+      ...(request
+        ? { userMessages: [{ id: 'hypothetical', at: new Date().toISOString(), text: request }] }
+        : {}),
+      ...(standing ? { standingInstruction: standing } : {}),
+      ...(rules ? { userRules: rules } : {}),
+    };
+    const change = ['NOD_schedule_create', 'NOD_schedule_update'].includes(action)
+      ? { before: null, changes: args, after: args }
+      : undefined;
+    const decision = await decide(words, action, args, { signal, change });
+    if (decision.failure) throw decision.failure.error;
+    if (typeof decision.verdict !== 'boolean')
+      throw new Error('The trust check gave no usable answer.');
+    if (decision.basis) return { outcome: 'run', basis: decision.basis, rules };
+    const blocked = withoutBasis(decision, action, {
+      source: background ? 'event' : 'user',
+      scheduledResume: false,
+    });
+    return 'refused' in blocked
+      ? { outcome: 'refuse', rules }
+      : { outcome: 'ask', reason: blocked.reason, rules };
   }
 
   async function inNod(turn: TurnRef) {
@@ -639,5 +720,5 @@ export function createTrust(options: {
     );
   }
 
-  return { check, readOnly, answer, classifyRetiredReply, classifyRepeatedAction, inNod };
+  return { check, predict, readOnly, answer, classifyRetiredReply, classifyRepeatedAction, inNod };
 }

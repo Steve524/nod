@@ -185,6 +185,21 @@ The trust check runs first, as always. Only when it finds that your words don't 
 
 **Usage** marks each action that ran this way with _Approval was skipped_.
 
+## Check what Nod would do
+
+To see how your rules work out before Nod acts, open **Scheduled**, select **Would Nod ask?** and describe one action, such as "Would you email my landlord about repairs without asking?" Nod says whether it would do it, ask you first or refuse, and why. When a rule or your standing instruction decided it, you see those words too.
+
+Nod's selected model first turns your question into one action. The same checker that decides real actions then judges it against your saved rules. The result shows the action Nod checked, so you can spot a wrong reading.
+
+- **It assumes you haven't asked for the action.** In chat, your own request can allow something your rules don't. To check that, say so: "If I told you to email my landlord, would you ask me first?"
+- **It can check work Nod starts by itself.** Ask, for example, "When an invoice arrives, would you forward it to accounting?" That uses your [standing instruction](#standing-instructions) and rules. It can't check a schedule's saved instruction.
+- **It asks for a missing detail instead of guessing**, such as the recipient or an amount that one of your rules depends on.
+- **It's a prediction, not permission.** A preview runs nothing, asks for no approval and saves no rule. Your question isn't added to a chat, so it never counts as your words for a real action. The real action gets its own check with its exact details, and the checker can decide differently.
+- **It doesn't check whether the action can work**, for example whether the app is connected.
+- **It ignores [Skip approvals](#skip-approvals).** The preview answers as if it is off in every chat.
+
+Each preview uses two or three model requests, recorded in **Usage** and counted toward your monthly limit.
+
 ## The confirmation
 
 ![A confirmation to submit a sample order number to a ticket shop, with Submit to the ticket shop and Cancel controls.](../../../assets/screens/approval-confirmation.png)
@@ -254,6 +269,7 @@ It checks connected-app actions, browser steps that could submit or change somet
 | Part                    | Source                                                                                                                                                                                                            |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Trust check and checker | [`src/server/trust.ts`](https://github.com/n8n-io/nod/blob/main/src/server/trust.ts) and [`src/server/trust-basis.ts`](https://github.com/n8n-io/nod/blob/main/src/server/trust-basis.ts)                         |
+| Preview                 | [`src/server/trust-preview.ts`](https://github.com/n8n-io/nod/blob/main/src/server/trust-preview.ts)                                                                                                              |
 | Confirmation text       | [`src/server/communication.ts`](https://github.com/n8n-io/nod/blob/main/src/server/communication.ts)                                                                                                              |
 | Confirmations, run once | [`src/server/approvals.ts`](https://github.com/n8n-io/nod/blob/main/src/server/approvals.ts)                                                                                                                      |
 | Browser steps           | [`src/runtime/tools.ts`](https://github.com/n8n-io/nod/blob/main/src/runtime/tools.ts) and [`src/providers/agent-browser/index.ts`](https://github.com/n8n-io/nod/blob/main/src/providers/agent-browser/index.ts) |

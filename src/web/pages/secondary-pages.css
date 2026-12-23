@@ -168,7 +168,12 @@
     flex-wrap: wrap;
   }
   .tasks-page .secondary-heading-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
     margin-left: auto;
+  }
+  .tasks-page .secondary-heading-actions > .button-ghost {
+    padding-inline: 8px;
   }
   .saved-plan {
     padding: 16px;

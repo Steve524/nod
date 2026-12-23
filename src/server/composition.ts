@@ -151,6 +151,7 @@ import { createApprovals, turnOrigin, turnStartedSideEffect } from './approvals.
 import { createCommunication, publicText } from './communication.ts';
 import { logFailure } from './failure-log.ts';
 import { askedBecause, createTrust } from './trust.ts';
+import { createTrustPreview } from './trust-preview.ts';
 import { untrustedBlock } from '../shared/untrusted.ts';
 import { createProactivity } from './proactivity.ts';
 import {
@@ -3582,6 +3583,13 @@ async function initializeApplication(
     adapters.traces?.configure({ capture: turnTraces.record });
   }
   ledger.registerRoutes(app);
+  createTrustPreview({
+    review,
+    predict: trust.predict,
+    preferences: triage.getPreferences,
+    forOwner: ledger.forOwner,
+    redact: createErrorRedactor(secrets),
+  }).registerRoutes(app);
   activityLog.registerRoutes(app);
   registerSpeechSettings(app, {
     speech,

@@ -39,6 +39,7 @@ import { formatDateTime, useDateFormat } from '../lib/date-format';
 import { post, errorMessage } from '../lib/api';
 import { ScheduleRow } from './schedule';
 import { ScheduleIdeas } from '../components/schedule-ideas';
+import { TrustPreview } from '../components/trust-preview';
 import { WorkModel } from '../components/model-choices';
 import './tasks.css';
 
@@ -473,6 +474,7 @@ export function Scheduled({
           <Button variant="ghost" size="sm" onClick={() => onAsk('Show my rules')}>
             Rules
           </Button>
+          <TrustPreview />
           {!empty && <NewPlan onAsk={onAsk} />}
         </div>
       </header>
