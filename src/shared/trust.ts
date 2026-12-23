@@ -144,3 +144,13 @@ export interface TrustView extends TrustPage {
     exhausted: boolean;
   };
 }
+
+export type TrustPrediction =
+  | { outcome: 'unclear'; missing: string }
+  | {
+      outcome: 'run' | 'ask' | 'refuse';
+      reason: string;
+      source?: { label: string; text: string };
+      action: { summary: string; details: Array<{ name: string; value: string }> };
+      situation: string;
+    };

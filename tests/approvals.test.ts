@@ -1906,6 +1906,148 @@ test(
         });
         return { promise, resolve };
       };
+      await t.test(
+        'a trust preview decides like the real check and leaves nothing a real action could use',
+        async (t) => {
+          const { createLedger } = await import('../src/server/ledger.ts');
+          const { createTrustPreview } = await import('../src/server/trust-preview.ts');
+          const { createPreferencesStore } = await import('../src/server/preferences.ts');
+          const preferences = createPreferencesStore(db.pool, ownerId);
+          const ledger = createLedger({ pool: db.pool, ownerId });
+          await ledger.initialize();
+          const rules = '- Always ask before you delete email.\n- Email my landlord about repairs.';
+          await preferences.update({ rules });
+          t.after(() => preferences.update({ rules: '', notificationRule: '' }));
+          const question = 'Would you email my landlord about repairs without asking?';
+          const reading = {
+            missing: null as string | null,
+            summary: 'Email your landlord about repairs',
+            action: 'GMAIL_SEND_EMAIL',
+            details: [{ name: 'to', value: 'my landlord' }],
+            situation: 'chat',
+            request: null as string | null,
+          };
+          let decidingRule: unknown = '1';
+          let read: object = reading;
+          let outage = false;
+          const metered = ledger.curator({
+            id: 'synthetic',
+            configured: true,
+            async curate(input, _signal, report) {
+              report?.({ id: randomUUID(), model: 'synthetic', costUsd: 0.01 });
+              if (outage) throw new Error('Synthetic outage with PRIVATE_PREVIEW_KEY.');
+              return input.responseSchema ? read : { rule: decidingRule };
+            },
+          });
+          createTrustPreview({
+            review: (instructions, input, signal, _question, responseSchema) =>
+              metered.curate({ task: 'review', instructions, input, responseSchema }, signal),
+            predict: trust.predict,
+            preferences: preferences.get,
+            forOwner: ledger.forOwner,
+            redact: createErrorRedactor(['PRIVATE_PREVIEW_KEY']),
+          }).registerRoutes(app);
+          const ask = async (status = 200) => {
+            const response = await request('POST', '/api/trust/preview', { question });
+            assert.equal(response.statusCode, status, response.body);
+            return response.json();
+          };
+          const tables = (
+            await db.pool.query<{ name: string }>(
+              "SELECT quote_ident(tablename) AS name FROM pg_tables WHERE schemaname=$1 AND tablename<>'model_usage' ORDER BY 1",
+              [schema],
+            )
+          ).rows.map(({ name }) => name);
+          assert.ok(
+            ['approvals', 'messages', 'preferences', 'turns'].every((n) => tables.includes(n)),
+          );
+          const contents = async () =>
+            Object.fromEntries(
+              await Promise.all(
+                tables.map(async (name) => [
+                  name,
+                  (await db.pool.query(`SELECT to_jsonb(r)::text AS r FROM ${name} r ORDER BY 1`))
+                    .rows,
+                ]),
+              ),
+            );
+          const spent = async () =>
+            (
+              await db.pool.query<{ count: number; usd: number }>(
+                'SELECT count(*)::int AS count,sum(cost_usd)::float8 AS usd FROM model_usage WHERE owner_id=$1 AND turn_id IS NULL',
+                [ownerId],
+              )
+            ).rows[0]!;
+          const actionsBefore = calls.length;
+          const before = await contents();
+
+          aligned = () => ({ run: true, source: 'rules' });
+          const allowed = await ask();
+          assert.equal(allowed.outcome, 'run');
+          assert.deepEqual(allowed.source, {
+            label: 'Your rule',
+            text: 'Email my landlord about repairs.',
+          });
+          assert.equal('userMessages' in reviews.at(-1)!, false);
+          assert.deepEqual(await spent(), { count: 2, usd: 0.02 });
+          const previewPrompt = prompts.at(-1);
+
+          decidingRule = '7';
+          assert.deepEqual((await ask()).source, { label: 'Your rules', text: rules });
+          decidingRule = '0';
+          aligned = () => ({ run: false, rule: true });
+          assert.deepEqual(
+            [(await ask()).outcome, (await ask()).source.text],
+            ['ask', 'Always ask before you delete email.'],
+          );
+
+          aligned = false;
+          assert.equal((await ask()).outcome, 'ask');
+          read = { ...reading, request: 'Email my landlord about repairs.' };
+          aligned = (input) => ({ run: true, source: cite(input) });
+          assert.equal((await ask()).outcome, 'run');
+          read = { ...reading, action: 'NOD_schedule_create' };
+          aligned = () => ({ run: true, source: 'rules' });
+          assert.equal((await ask()).outcome, 'ask');
+
+          read = { ...reading, situation: 'background', action: 'NOD_limits_update' };
+          aligned = () => ({ run: true, source: 'standing' });
+          assert.equal((await ask()).outcome, 'refuse');
+
+          const checks = reviews.length;
+          read = { ...reading, situation: 'background', action: 'LOCAL_FILES_READ' };
+          assert.equal((await ask()).outcome, 'refuse');
+          read = { ...reading, action: 'NOD_payment' };
+          assert.equal((await ask()).outcome, 'ask');
+          read = { ...reading, missing: 'Say who the email goes to.' };
+          assert.deepEqual(await ask(), {
+            outcome: 'unclear',
+            missing: 'Say who the email goes to.',
+          });
+          assert.equal(reviews.length, checks);
+
+          read = reading;
+          aligned = null;
+          await ask(424);
+          outage = true;
+          const failed = await ask(424);
+          assert.match(failed.error, /Synthetic outage/);
+          assert.equal(failed.error.includes('PRIVATE_PREVIEW_KEY'), false);
+
+          assert.deepEqual(await contents(), before);
+          assert.equal(calls.length, actionsBefore);
+
+          aligned = false;
+          const turn = await begin('Read the synthetic board.');
+          const verdict = await trust.check(turn, 'GMAIL_SEND_EMAIL', { to: 'my landlord' });
+          assert.equal(verdict.confirm, true);
+          assert.equal(prompts.at(-1), previewPrompt);
+          const real = JSON.stringify(reviews.at(-1));
+          assert.equal(real.includes('without asking'), false);
+          assert.equal(real.includes('hypothetical'), false);
+          await finish(turn.turnId, 'succeeded');
+        },
+      );
       for (const [status, code] of [
         [429, 'installation_busy'],
         [503, 'service_unavailable'],
