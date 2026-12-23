@@ -55,6 +55,7 @@ import {
 } from '../../ports/agent.ts';
 import type { ProviderUsageEvent } from '../../ports/provider-usage.ts';
 import { piUsageMetrics } from './usage.ts';
+import { fastPriceMultiplier } from '../../shared/model-defaults.ts';
 import { audioUsage, nativeAudioRequest, readsNativeAudio } from './audio.ts';
 import { completeAssistantMessage } from './checkpoint.ts';
 import { appResult, modelContext } from './context.ts';
@@ -1118,12 +1119,31 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
             id: z.string().optional(),
             slug: z.string().optional(),
             visibility: z.string().optional(),
+            service_tiers: z
+              .array(z.object({ id: z.string() }))
+              .optional()
+              .catch(undefined),
           }),
         );
         const ids = new Set(
           list.filter((m) => !m.visibility || m.visibility === 'list').map((m) => m.slug ?? m.id),
         );
-        return local.filter((m) => ids.has(m.id)).map(definition);
+        const fast = new Set(
+          list
+            .filter(
+              (m) =>
+                method === 'subscription' && m.service_tiers?.some(({ id }) => id === 'priority'),
+            )
+            .map((m) => m.slug ?? m.id),
+        );
+        return local
+          .filter((m) => ids.has(m.id))
+          .map((model) => {
+            const listed = definition(model);
+            return fast.has(model.id)
+              ? { ...listed, choice: { ...listed.choice, fast: true } }
+              : listed;
+          });
       }
       const lookup = await lookupEfforts();
       const list = entries(
@@ -1310,6 +1330,20 @@ function textContentParts(event: unknown) {
   }
 }
 
+function fastPriced<T extends Model<Api>>(model: T): T {
+  const { input, output, cacheRead, cacheWrite } = model.cost;
+  const multiplier = fastPriceMultiplier(model.id);
+  return {
+    ...model,
+    cost: {
+      input: input * multiplier,
+      output: output * multiplier,
+      cacheRead: cacheRead * multiplier,
+      cacheWrite: cacheWrite * multiplier,
+    },
+  };
+}
+
 export async function createPiModelRuntime(
   access: ModelAccess,
   {
@@ -1489,7 +1523,9 @@ export async function createPiModelRuntime(
     };
     const audio = readsNativeAudio(model) ? nativeAudioRequest(context, readAudio) : undefined;
     const companion = audio && !audio.active ? textModel : undefined;
-    const { model: target } = modelContext(companion ?? model, limits);
+    const { model: standard } = modelContext(companion ?? model, limits);
+    const fast = access.fast && standard.id === access.definition.choice.id;
+    const target = fast && access.provider === 'anthropic' ? fastPriced(standard) : standard;
     const original = audio?.context ?? context;
     const sharePrefix = options?.cacheRetention !== 'none';
     const caching = sharePrefix && !subscription;
@@ -1632,6 +1668,11 @@ export async function createPiModelRuntime(
         ) {
           body.input = openAiCache(body.input, prefixes, helperContext?.());
         }
+        if (fast)
+          Object.assign(
+            body,
+            access.provider === 'openai' ? { service_tier: 'priority' } : { speed: 'fast' },
+          );
         if (caching && hasApi(target, 'anthropic-messages'))
           anthropicCache(body, prefixes[0], sharedSystemPrompt, helperContext?.());
 
@@ -1640,7 +1681,7 @@ export async function createPiModelRuntime(
           : body;
         try {
           settleBudget = await access.reserve?.(() => {
-            const prices = target.cost;
+            const prices = fast ? fastPriced(standard).cost : target.cost;
             const free =
               access.definition.choice.ownerPricing === 'free' &&
               target.provider === 'compatible' &&

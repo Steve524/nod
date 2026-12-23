@@ -28,6 +28,7 @@ import type {
 import { describeModelFailure } from '../../shared/model-quota';
 import { modelKeyError } from '../../shared/model-keys';
 import { ModelFailureInline } from './model-failure';
+import { ModelProviderLogo } from './model-provider-logo';
 import { appPages } from '../../shared/app-links';
 import {
   connectionNeedsAttention,
@@ -92,51 +93,6 @@ import './models.css';
 const listsPrices = (provider: ModelProvider) =>
   provider === 'openrouter' || provider === 'hostinger' || provider === 'bifrost';
 
-const modelProviderLogos: Partial<Record<ModelProvider, string>> = {
-  openai: 'models/openai',
-  anthropic: 'models/anthropic',
-  google: 'models/google',
-  openrouter: 'models/openrouter',
-  hostinger: 'models/hostinger',
-  'amazon-bedrock': 'models/amazon-bedrock',
-  'google-vertex': 'models/google-vertex',
-  azure: 'models/azure',
-  'ant-ling': 'models/ant-ling',
-  baseten: 'models/baseten',
-  cerebras: 'models/cerebras',
-  'cloudflare-workers-ai': 'models/cloudflare',
-  'cloudflare-ai-gateway': 'models/cloudflare',
-  deepseek: 'models/deepseek',
-  fireworks: 'models/fireworks',
-  groq: 'models/groq',
-  huggingface: 'models/huggingface',
-  'kimi-coding': 'models/kimi',
-  meta: 'models/meta',
-  minimax: 'models/minimax',
-  'minimax-cn': 'models/minimax',
-  mistral: 'models/mistral',
-  moonshotai: 'models/moonshot',
-  'moonshotai-cn': 'models/moonshot',
-  nvidia: 'models/nvidia',
-  opencode: 'models/opencode',
-  'opencode-go': 'models/opencode-go',
-  'qwen-token-plan': 'models/qwen',
-  'qwen-token-plan-cn': 'models/qwen',
-  'qwen-token-plan-individual': 'models/qwen',
-  radius: 'models/radius',
-  together: 'models/together',
-  'vercel-ai-gateway': 'models/vercel',
-  xai: 'models/xai',
-  xiaomi: 'models/xiaomi',
-  'xiaomi-token-plan-ams': 'models/xiaomi',
-  'xiaomi-token-plan-cn': 'models/xiaomi',
-  'xiaomi-token-plan-sgp': 'models/xiaomi',
-  zai: 'models/zai',
-  'zai-coding-cn': 'models/zai',
-  bifrost: 'models/bifrost',
-  compatible: 'server',
-};
-
 const modelPrice = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -155,26 +111,6 @@ function offersSignIn(provider: ModelProvider) {
     provider === 'openai' ||
     provider === 'openrouter' ||
     (provider === 'anthropic' && desktopRuntimeAvailable())
-  );
-}
-
-export function ModelProviderLogo({
-  provider,
-  size = 16,
-}: {
-  provider: ModelProvider;
-  size?: number;
-}) {
-  return (
-    <span
-      className="model-provider-logo"
-      style={{
-        width: size,
-        height: size,
-        maskImage: `url('/logos/${modelProviderLogos[provider] ?? 'server'}.svg')`,
-      }}
-      aria-hidden="true"
-    />
   );
 }
 

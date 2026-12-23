@@ -1,0 +1,58 @@
+.composer-tools:has(.composer-model-trigger) .composer-left {
+  flex: 1;
+  min-width: 0;
+}
+.composer-left .composer-model-trigger {
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--control-radius);
+  color: var(--color-text-secondary);
+}
+.composer-model-trigger[data-popup-open] {
+  background: var(--hover);
+  color: var(--color-text);
+}
+.composer-model-trigger > :is(svg, .model-provider-logo) {
+  flex: none;
+}
+.composer-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-model-effort {
+  color: var(--color-text-tertiary);
+  font-weight: 400;
+}
+.composer-model-positioner {
+  z-index: 55;
+}
+.composer-model-popup {
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 24px));
+  max-height: var(--available-height);
+  overflow: hidden;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--menu-radius);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-menu);
+  outline: none;
+}
+.composer-model-body {
+  display: flex;
+  height: 346px;
+  min-height: 0;
+}
+@media (max-width: 640px) {
+  .composer-model-effort {
+    display: none;
+  }
+  .composer-model-body {
+    flex-wrap: wrap;
+    height: auto;
+    overflow-y: auto;
+  }
+}

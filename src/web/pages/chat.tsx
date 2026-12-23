@@ -1,4 +1,5 @@
 import { Tooltip } from '../ui/tooltip';
+const ComposerModel = lazy(() => import('../components/composer-model'));
 const ResetChat = lazy(() =>
   import('../components/reset-chat').then((m) => ({ default: m.ResetChat })),
 );
@@ -3620,6 +3621,11 @@ export function Chat({
                   : undefined
               }
               stopping={stopping}
+              modelControl={
+                <Suspense fallback={null}>
+                  <ComposerModel chat={chat} />
+                </Suspense>
+              }
               requestedAttachment={requestedAttachment}
               onAttachmentHandled={onAttachmentHandled}
             />

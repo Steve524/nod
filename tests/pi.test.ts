@@ -10843,7 +10843,11 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
           ? [
               { slug: 'gpt-6.2-sol', visibility: hidden ? 'hide' : 'list' },
               { id: 'gpt-6.2-astra' },
-              { slug: 'gpt-6-astra', visibility: 'list' },
+              {
+                slug: 'gpt-6-astra',
+                visibility: 'list',
+                service_tiers: [{ id: 'priority', name: 'Fast' }],
+              },
               { slug: 'gpt-6-luna', visibility: 'hide' },
               { slug: 'fixture-unsupported-model', visibility: 'list' },
             ]
@@ -10857,6 +10861,10 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
     'gpt-6.2-astra',
     'gpt-6.2-sol',
   ]);
+  assert.deepEqual(
+    definitions.filter(({ choice }) => choice.fast).map(({ choice }) => choice.id),
+    ['gpt-6-astra'],
+  );
   for (const definition of definitions) {
     const { runtime, model } = await createPiModelRuntime({
       provider: 'openai',
@@ -10902,6 +10910,84 @@ test('ChatGPT discovery preserves account visibility and reasoning controls thro
   );
   listed = false;
   assert.deepEqual(await backend.catalog('openai', 'subscription', credential), []);
+});
+
+test('fast mode reaches only the chosen model and is priced and reserved at its rate', async () => {
+  const sse = (events: Array<Record<string, unknown>>) =>
+    new Response(
+      events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  const usage = { input_tokens: 1_000, output_tokens: 1_000 };
+  for (const [provider, id, tier, multiplier] of [
+    ['openai', 'gpt-6.1-sol', 'priority', 2],
+    ['openai', 'gpt-6.1-sol', 'default', 1],
+    ['anthropic', 'claude-opus-5-5', undefined, 2],
+  ] as const) {
+    const definition = (
+      await createPiModelBackend({
+        fetch: async () => Response.json({ data: [{ id }] }),
+      }).catalog(provider, 'api_key', { type: 'api_key', key: 'fixture-fast-key' })
+    ).find(({ choice }) => choice.id === id)!;
+    const reserved: Array<number | null> = [];
+    const send = async (fast: boolean) => {
+      let body: Record<string, unknown> = {};
+      const { runtime, model } = await createPiModelRuntime({
+        provider,
+        method: 'api_key',
+        definition,
+        effort: 'medium',
+        ...(fast ? { fast } : {}),
+        read: async () => ({ type: 'api_key', key: 'fixture-fast-key' }),
+        reserve: async (maximum) => {
+          reserved.push(typeof maximum === 'function' ? maximum() : maximum);
+          return async () => {};
+        },
+      });
+      const result = await runtime.completeSimple(
+        model,
+        { messages: [{ role: 'user', content: 'Synthetic request.', timestamp: 1 }] },
+        {
+          maxTokens: 1_000,
+          fetch: async (_input, init) => {
+            body = JSON.parse(String(init?.body));
+            return provider === 'openai'
+              ? sse([
+                  {
+                    type: 'response.completed',
+                    response: {
+                      id: 'fixture',
+                      status: 'completed',
+                      output: [],
+                      service_tier: fast ? tier : 'default',
+                      usage: { ...usage, total_tokens: 2_000 },
+                    },
+                  },
+                ])
+              : sse([
+                  {
+                    type: 'message_start',
+                    message: { id: 'fixture', role: 'assistant', content: [], usage },
+                  },
+                  { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage },
+                  { type: 'message_stop' },
+                ]);
+          },
+        },
+      );
+      assert.equal(result.stopReason, 'stop', result.errorMessage);
+      return { body, cost: result.usage.cost.total };
+    };
+    const standard = await send(false);
+    const fast = await send(true);
+    assert.equal(standard.body.service_tier, undefined);
+    assert.equal(standard.body.speed, undefined);
+    assert.equal(fast.body.service_tier, provider === 'openai' ? 'priority' : undefined);
+    assert.equal(fast.body.speed, provider === 'anthropic' ? 'fast' : undefined);
+    assert.ok(standard.cost > 0);
+    assert.ok(Math.abs(fast.cost - standard.cost * multiplier) < 1e-10);
+    assert.ok(reserved[1]! >= reserved[0]! * 2);
+  }
 });
 
 test('OpenAI discovery keeps the provider reason and only permits the model-list scope exception', async () => {
@@ -16673,7 +16759,7 @@ const frames = [];
 let queried;
 async function send(messages, attempt) {
   const context_management = { edits: [{ type: 'clear_thinking_20251015', keep: 'all' }, { type: 'clear_tool_uses_20250919' }] };
-  const body = JSON.stringify(Object.assign({ model, messages, system: [{ type: 'text', text: system }], stream: true, context_management }, extra));
+  const body = JSON.stringify(Object.assign({ model, messages, system: [{ type: 'text', text: system }], stream: true, context_management }, settings.fastMode ? { speed: 'fast' } : {}, extra));
   const response = await fetch(base + '/v1/messages?beta=true', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer fixture-native-token', 'anthropic-beta': 'oauth-2025-04-20' }, body });
   if (response.status === 401 && attempt === 0) { const text = await response.text(); if (text.includes('authentication_error')) return send(messages, 1); }
   if (response.status !== 200) { const text = await response.text(); emit({ type: 'result', subtype: 'error_max_turns', is_error: true, num_turns: 1, result: text }); process.exit(1); }
@@ -16935,10 +17021,16 @@ test(
             { role: 'user', content: [{ type: 'text', text: 'Again' }], timestamp: Date.now() },
           ],
         },
-        { fetch: transport, maxRetries: 0 },
+        {
+          fetch: transport,
+          maxRetries: 0,
+          onPayload: (payload) => ({ ...(payload as object), speed: 'fast' }),
+        },
       )
       .result();
     assert.equal(third.stopReason, 'stop');
+    assert.equal(requests[1].body.speed, undefined);
+    assert.equal(requests[2].body.speed, 'fast');
     assert.equal(requests.length, 4);
     assert.deepEqual(
       requests[0].body.context_management.edits.map((edit: { type: string }) => edit.type),
