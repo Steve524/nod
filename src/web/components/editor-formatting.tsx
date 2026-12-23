@@ -5,7 +5,16 @@ import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import type { FormattingCommand, FormattingControls } from './formatting';
-import { Bold, Check, ChevronDown, Italic, Link2, List, ListOrdered, Underline } from '../ui/icons';
+import {
+  Bold,
+  Check,
+  ChevronDown,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Underline,
+} from '../ui/common-icons';
 import { formatSelectedText } from '../lib/editor-formatting';
 import { EditorLink } from './editor-link';
 import { Tooltip } from '../ui/tooltip';

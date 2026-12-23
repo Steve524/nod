@@ -3,6 +3,7 @@ import {
   FileImage as LucideFileImage,
   FileSpreadsheet as LucideFileSpreadsheet,
   FileVideo as LucideFileVideo,
+  ListOrdered as LucideListOrdered,
   Menu as LucideMenu,
   Pause as LucidePause,
   Presentation as LucidePresentation,
@@ -19,6 +20,7 @@ export const ArrowDown = n8nIcon(drawings.drawArrowDown);
 export const ArrowLeft = n8nIcon(drawings.drawArrowLeft);
 export const ArrowUpRight = n8nIcon(drawings.drawArrowUpRight);
 export const Blocks = n8nIcon(drawings.drawBlocks);
+export const Bold = n8nIcon(drawings.drawTextB);
 export const Bug = n8nIcon(drawings.drawBug);
 export const CalendarClock = n8nIcon(drawings.drawCalendar);
 export const Check = n8nIcon(drawings.drawCheck);
@@ -35,7 +37,9 @@ export const FileArchive = n8nIcon(drawings.drawArchive);
 export const FileCode = n8nIcon(drawings.drawFileCode);
 export const FileJson = n8nIcon(drawings.drawFileCode);
 export const FileText = n8nIcon(drawings.drawFileText);
+export const Italic = n8nIcon(drawings.drawTextItalics);
 export const Link2 = n8nIcon(drawings.drawLink);
+export const List = n8nIcon(drawings.drawListBullets);
 export const ListChecks = n8nIcon(drawings.drawListChecks);
 export const LoaderCircle = n8nIcon(drawings.drawSpinner);
 export const Mic = n8nIcon(drawings.drawMicrophone);
@@ -53,6 +57,7 @@ export const Smile = n8nIcon(drawings.drawSmileySquare);
 export const SmilePlus = n8nIcon(drawings.drawSmileySquare);
 export const Square = n8nIcon(drawings.drawSquare);
 export const Trash2 = n8nIcon(drawings.drawTrash);
+export const Underline = n8nIcon(drawings.drawTextUnderline);
 export const Undo2 = n8nIcon(drawings.drawArrowUUpLeft);
 export const Unlink = n8nIcon(drawings.drawLinkSlash);
 export const Workflow = n8nIcon(drawings.drawWorkflow);
@@ -62,6 +67,7 @@ export const FileAudio = lucideIcon(LucideFileAudio);
 export const FileImage = lucideIcon(LucideFileImage);
 export const FileSpreadsheet = lucideIcon(LucideFileSpreadsheet);
 export const FileVideo = lucideIcon(LucideFileVideo);
+export const ListOrdered = lucideIcon(LucideListOrdered);
 export const Menu = lucideIcon(LucideMenu);
 export const Pause = lucideIcon(LucidePause);
 export const Presentation = lucideIcon(LucidePresentation);
