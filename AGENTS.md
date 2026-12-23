@@ -43,6 +43,12 @@ The rest of this file helps you move around the codebase and make changes well. 
 2. **Reaching the real world from a test.** Never call a live model, connected account or real recipient from a test.
 3. **Leaking a secret.** Keys, credentials and private user content never go into Git, logs, prompts, test fixtures or client configuration. Remove secrets before an error is shown or stored.
 
+## Pull requests go to the fork
+
+- Open every pull request on `Steve524/nod` against its `main`: `gh pr create -R Steve524/nod --base main`. Start branches from the fork's `main`.
+- `n8n-io/nod` is upstream. Open a pull request, push or comment there only when Steven says to in the current request. A general "open a PR" always means the fork.
+- If a fork pull request shows unrelated changes, the branch started from upstream. Move your commits onto the fork's `main`; never switch the pull request to upstream.
+
 ## Safety invariants
 
 - One trust check (`src/server/trust.ts`) decides every app action, browser or computer step that can commit, sign-in or saved-session use and change to Nod's own settings before it runs. A non-read action runs only when the owner's words, schedule instruction, notification rule or rules cover it; otherwise the owner is asked. In scheduled and background work, a check that fails refuses the action instead. Pi doesn't ask first, and no stored list or past approval skips the check. See [Approvals](docs/src/content/docs/trust/approvals.mdx).
