@@ -1,4 +1,5 @@
 .panel-identity {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -50,6 +51,7 @@
   flex: none;
 }
 .avatar-button {
+  position: relative;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -78,6 +80,16 @@
   background: var(--color-bg-raised);
   box-shadow: var(--shadow-menu);
   animation: bot-menu-in 180ms var(--ease-enter);
+}
+.panel-identity .avatar-wrap {
+  position: static;
+}
+.panel-identity .avatar-menu {
+  top: 94px;
+  right: 0;
+  width: auto;
+  max-width: 320px;
+  margin-inline: auto;
 }
 .avatar-tabs {
   display: flex;

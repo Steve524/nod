@@ -7,7 +7,7 @@ sidebar:
 
 # Create animated mascots with Codex
 
-Use this workflow when adding a new animated mascot or replacing an existing one. Keep source art and working files outside the repository. The atlas and frame exports are source-art QA outputs. Nod ships the selected mascot as a static PNG with CSS motion. Commit only the app assets and code needed to render the selected mascot.
+Use this workflow when adding a new animated mascot or replacing an existing one. Keep source art and working files outside the repository. The atlas and frame exports are source-art QA outputs. Nod ships a smaller sprite sheet cut from the validated atlas, never a different drawing. Commit only the app assets and code needed to render the selected mascot.
 
 ## 1. Write the brief
 
@@ -35,11 +35,11 @@ Render state GIFs with `render_animation_previews.py`. Create the contact sheet 
 
 ## 7. Add the mascot option
 
-Give the mascot a stable token in `src/shared/bot-profile.ts`, accept it in `src/shared/bots.ts`, render it in `BotAvatar`, and add it to `AvatarMenu`. Keep the option usable when the 3D renderer is unavailable. Update `docs/src/content/docs/use/bots.md`.
+Give the mascot a stable token in `src/shared/bot-profile.ts`, accept it in `src/shared/bots.ts`, render it in `BotAvatar`, and add it to `AvatarMenu`. Cut the sheet from the atlas as square cells, one row per state, in this order: idle, thinking (`review`), working (`running`), asking (`waiting`), stuck (`failed`). Save it as WebP in `public/` and step through the frames in CSS, as `nod-buddy.css` does. Keep the option usable when the 3D renderer is unavailable. Update `docs/src/content/docs/use/bots.md`.
 
 ## 8. Prove the change
 
-Run focused typecheck and UI stylesheet checks. Inspect the avatar picker, selected mascot, state previews, atlas contact sheet, and direction sheet. Keep the atlas, frames, GIFs, source assets, and QA reports in the run folder or Library record. Do not upload or select a pet until the exact bytes pass every required gate.
+Run focused typecheck and UI stylesheet checks. Compare the rendered mascot with the approved contact sheet. Inspect the avatar picker at desktop and phone width, the selected mascot, state previews, atlas contact sheet, and direction sheet. Keep the atlas, frames, GIFs, source assets, and QA reports in the run folder or Library record. Do not upload or select a pet until the exact bytes pass every required gate.
 
 ## Codex tool order
 

@@ -5,7 +5,7 @@ description: Create, validate, preview, and add an animated Nod mascot option us
 
 # Create a Nod mascot
 
-Use this skill for a new animated mascot in Nod. Keep generated art, source references, frames, GIFs, and QA reports outside the repository in a disposable run folder. The atlas is source-art QA. Nod ships the selected mascot as a static PNG with CSS motion. Commit only the app asset, avatar token, rendering code, picker option, docs, and this skill.
+Use this skill for a new animated mascot in Nod. Keep generated art, source references, frames, GIFs, and QA reports outside the repository in a disposable run folder. The atlas is source-art QA. Nod ships a smaller sprite sheet cut from the validated atlas, never a different drawing. Commit only the app asset, avatar token, rendering code, picker option, docs, and this skill.
 
 ## Workflow
 
@@ -18,8 +18,8 @@ Use this skill for a new animated mascot in Nod. Keep generated art, source refe
 7. Run `validate_atlas.py --require-v2` and the Pets MCP tool `pets_validate_pet_spritesheet` against the exact final PNG.
 8. Render state GIFs with `render_animation_previews.py`, contact sheets with `make_contact_sheet.py`, direction QA with `make_direction_qa_sheet.py`, and continuity with `measure_direction_continuity.py`.
 9. Record all sixteen direction semantics and run `validate_pet_quality.py`.
-10. Add the stable token to `src/shared/bot-profile.ts`, accept it in `src/shared/bots.ts`, render it in `src/web/components/bot-avatar.tsx`, and add it to the `AvatarMenu` in `src/web/components/bot-settings.tsx`. Update `docs/src/content/docs/use/bots.md`.
-11. Run `pnpm exec prettier`, `pnpm run typecheck`, `pnpm run check:ui`, `pnpm run lint`, and the docs build when docs changed. Inspect the picker and rendered mascot with `view_image` or the appropriate preview tool.
+10. Add the stable token to `src/shared/bot-profile.ts`, accept it in `src/shared/bots.ts`, cut its sprite sheet from the validated atlas as the workflow page describes, render it in `src/web/components/bot-avatar.tsx`, and add it to the `AvatarMenu` in `src/web/components/bot-settings.tsx`. Update `docs/src/content/docs/use/bots.md`.
+11. Run `pnpm exec prettier`, `pnpm run typecheck`, `pnpm run check:ui`, `pnpm run lint`, and the docs build when docs changed. Compare the rendered mascot with the approved contact sheet, and inspect the picker at desktop and phone width, with `view_image` or the appropriate preview tool.
 
 ## Codex tool order
 
