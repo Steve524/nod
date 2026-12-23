@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, ExternalLink, LoaderCircle } from '../ui/icons';
 import { QRCodeSVG } from 'qrcode.react';
 import type { ChannelSetupSummary } from '../../shared/contracts';
-import { telegramState } from '../hooks/use-channel-settings';
+import { telegramState } from '../lib/secondary-pages';
 import { Button, Field, Input, Notice } from '../ui/ui';
 import './telegram-setup.css';
 

@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { telegramState } from '../hooks/use-channel-settings';
 import { api, requestAccountVersion } from '../lib/api';
-import { telegramBotUrl, type ChannelSettings } from '../lib/secondary-pages';
+import { telegramBotUrl, telegramState, type ChannelSettings } from '../lib/secondary-pages';
 import { ServiceLogo } from './service-logo';
 import { Button } from '../ui/ui';
 import './telegram-chat-link.css';

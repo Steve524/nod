@@ -28,9 +28,6 @@
   width: max-content;
   min-width: var(--anchor-width);
 }
-.action-menu-compact {
-  width: 194px;
-}
 :is(.action-menu-surface, .menu-list) > [role^='menuitem'],
 .action-menu-item {
   gap: 8px;

@@ -201,11 +201,6 @@ export default defineConfig(({ mode }) => {
                     test: /[\\/]web[\\/]components[\\/]attachment-(?:status|glyph)\.tsx$/,
                   },
                   {
-                    name: 'work',
-                    test: /[\\/]web[\\/]components[\\/](?:bot-work|live-line)\.tsx$/,
-                    includeDependenciesRecursively: false,
-                  },
-                  {
                     name: 'connections',
                     test: /[\\/](?:shared[\\/]model-quota|web[\\/]lib[\\/](?:secondary-pages|connection-url)|web[\\/]components[\\/](?:service-logo|model-failure|connect-row)|web[\\/]ui[\\/]action-menu|web[\\/]hooks[\\/]use-app-sign-in)\.tsx?$/,
                   },
@@ -213,7 +208,6 @@ export default defineConfig(({ mode }) => {
                     name: 'preferences',
                     test: /[\\/]web[\\/](?:lib[\\/](?:schedule-reconciliation|preferences|date-format)|hooks[\\/]use-browser-time-zone)\.tsx?$/,
                   },
-                  { name: 'brand', test: /[\\/]web[\\/]components[\\/]brand\.tsx$/ },
                   { name: 'workspace', test: /[\\/]web[\\/]workspace\.tsx$/ },
                   {
                     name: 'message',

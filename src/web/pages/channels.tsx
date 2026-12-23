@@ -19,8 +19,8 @@ import {
   type WhatsAppSetupStep,
 } from '../components/whatsapp-setup';
 import type { ChannelProvider, ChannelSetupSummary } from '../../shared/contracts';
-import { telegramState, useChannelSettings } from '../hooks/use-channel-settings';
-import { channelSetupBody, telegramBotUrl } from '../lib/secondary-pages';
+import { useChannelSettings } from '../hooks/use-channel-settings';
+import { channelSetupBody, telegramBotUrl, telegramState } from '../lib/secondary-pages';
 import { formatDateTime } from '../lib/date-format';
 import { PageHeader } from '../components/page-title';
 import { Checkbox } from '../ui/check-controls';
