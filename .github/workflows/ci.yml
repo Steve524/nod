@@ -40,7 +40,7 @@ jobs:
   checks:
     name: Checks, tests and build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     outputs:
       types: ${{ steps.scope.outputs.types }}
       build: ${{ steps.scope.outputs.build }}
@@ -408,7 +408,7 @@ jobs:
   windows-startup:
     name: Windows startup and responsiveness
     needs: checks
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.checks.outputs.windows_smoke == 'true'
+    if: github.repository == 'n8n-io/nod' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.checks.outputs.windows_smoke == 'true')
     runs-on: windows-2025
     timeout-minutes: 75
     env:
