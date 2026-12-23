@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { lazy, Suspense, useRef, type ComponentProps } from 'react';
 import type { BotStatus } from '../../shared/bots';
 import { avatarUpload, nodBuddyAvatar } from '../../shared/bot-profile';
 import { defaultNodClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
@@ -7,7 +7,7 @@ import { clayStateOf, useClayAvailable, type ClayAvatarState } from '../lib/clay
 import { ClayAvatar } from './clay-avatar';
 import './bot-avatar.css';
 
-type Size = 'sm' | 'md' | 'lg' | 'hero' | 'xl';
+export type Size = 'sm' | 'md' | 'lg' | 'hero' | 'xl';
 
 const clayPixelSize: Record<Size, number> = {
   sm: 28,
@@ -17,33 +17,21 @@ const clayPixelSize: Record<Size, number> = {
   xl: 136,
 };
 
-export function NodBuddy({
-  size = 'md',
-  state = 'idle',
-  pokeable = false,
-  paused = false,
-}: {
-  size?: Size;
-  state?: ClayAvatarState;
-  pokeable?: boolean;
-  paused?: boolean;
-}) {
+const LazyNodBuddy = lazy(() => import('./nod-buddy'));
+
+export function NodBuddy({ size = 'md', ...props }: ComponentProps<typeof LazyNodBuddy>) {
+  const pixels = clayPixelSize[size];
   return (
-    <span
-      className={`nod-buddy nod-buddy-${size} nod-buddy-${state}${pokeable ? ' nod-buddy-pokeable' : ''}${paused ? ' nod-buddy-paused' : ''}`}
-      aria-hidden="true"
+    <Suspense
+      fallback={
+        <span
+          aria-hidden="true"
+          style={{ display: 'inline-block', width: pixels, height: pixels }}
+        />
+      }
     >
-      <span className="nod-buddy-aura" />
-      <span className="nod-buddy-shadow" />
-      <span className="nod-buddy-art-wrap">
-        <img className="nod-buddy-art" src="/nod-buddy.png" alt="" draggable={false} />
-        <span className="nod-buddy-blink nod-buddy-blink-left" />
-        <span className="nod-buddy-blink nod-buddy-blink-right" />
-        <span className="nod-buddy-spark nod-buddy-spark-one" />
-        <span className="nod-buddy-spark nod-buddy-spark-two" />
-        <span className="nod-buddy-spark nod-buddy-spark-three" />
-      </span>
-    </span>
+      <LazyNodBuddy size={size} {...props} />
+    </Suspense>
   );
 }
 
