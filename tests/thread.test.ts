@@ -643,6 +643,7 @@ test(
       bindVerificationQuestion: verification.bindQuestion,
       connectedApps: readConnectedApps,
       spendingLimit: async () => (limitReached ? { monthlyUsd: 25 } : null),
+      pauseFailingSchedule: personal.pauseFailingSchedule,
       speech,
       audioReplies: async () => audioReplyMode,
       requestCredential: async () => {
@@ -3908,6 +3909,96 @@ test(
         assert.equal(draft.summary, card.summary);
         assert.doesNotMatch(draft.summary, /Synthetic runtime failure/);
       });
+
+      await t.test(
+        'ten failed runs in a row pause a schedule once until it is resumed',
+        async (t) => {
+          const created = (await personal.manage('schedule_create', {
+            title: 'Synthetic failing schedule',
+            prompt: 'Check the synthetic source.',
+            cron: '0 8 * * *',
+            timeZone: 'Europe/Lisbon',
+          })) as { id: string; revision: number };
+          t.after(async () => {
+            await db.pool.query('DELETE FROM schedule_runs WHERE schedule_id=$1', [created.id]);
+            await db.pool.query('DELETE FROM schedules WHERE id=$1', [created.id]);
+          });
+          const start = (prompt: string, revision: number) =>
+            transaction(async (client) => {
+              const id = await thread.enqueueTurn(prompt, {
+                source: 'schedule',
+                sourceId: `schedule:${created.id}:${randomUUID()}`,
+                background: true,
+                client,
+              });
+              await client.query(
+                `INSERT INTO schedule_runs(id,owner_id,schedule_id,schedule_revision,job_id,title,turn_id,scheduled_for,time_zone)
+               VALUES($1,$2,$3,$4,$5,'Synthetic failing schedule',$6,now(),'Europe/Lisbon')`,
+                [randomUUID(), ownerId, created.id, revision, randomUUID(), id],
+              );
+              return id;
+            }, db.pool);
+          const notices = async (turnId: string) =>
+            (
+              await db.pool.query(
+                "SELECT text,presentation FROM messages WHERE turn_id=$1 AND role='assistant'",
+                [turnId],
+              )
+            ).rows;
+          const run = async (prompt: string, revision: number) => {
+            const id = await start(prompt, revision);
+            await waitFor(settled(id));
+            if ((await turnStatus(id)) === 'failed')
+              await waitFor(async () => (await notices(id)).length === 1);
+            return id;
+          };
+          const seed = async (count: number, revision: number) =>
+            db.pool.query(
+              `WITH failed AS (
+               INSERT INTO turns(id,owner_id,thread_id,source,prompt,status,background)
+               SELECT gen_random_uuid(),$1,$2,'schedule','Synthetic earlier run','failed',true
+               FROM generate_series(1,$3::int) RETURNING id
+             ) INSERT INTO schedule_runs(id,owner_id,schedule_id,schedule_revision,job_id,title,turn_id,scheduled_for,time_zone,counted_failure)
+             SELECT gen_random_uuid(),$1,$4,$5,gen_random_uuid(),'Synthetic failing schedule',id,now(),'Europe/Lisbon',true FROM failed`,
+              [ownerId, (await thread.activeThread()).id, count, created.id, revision],
+            );
+          const current = () => personal.getSchedule(created.id);
+          const failing = 'unexpected failure fixture';
+          await seed(9, created.revision);
+          await run('session-fixture-pause-success', created.revision);
+          await seed(8, created.revision);
+          await run(failing, created.revision);
+          await run('disk full fixture', created.revision);
+          assert.equal((await current()).enabled, true);
+
+          const last = await Promise.all([
+            start(failing, created.revision),
+            start(failing, created.revision),
+          ]);
+          for (const id of last) await waitFor(async () => (await notices(id)).length === 1);
+          const messages = (await Promise.all(last.map(notices))).flat();
+          assert.equal(messages.length, 2);
+          const pauses = messages.filter(({ presentation }) => presentation.pausedAfter);
+          assert.equal(pauses.length, 1);
+          assert.equal(pauses[0].presentation.type, 'schedule-run');
+          assert.match(pauses[0].presentation.reason, /Synthetic runtime failure/);
+          const paused = await current();
+          assert.equal(paused.enabled, false);
+          assert.equal(paused.nextRun, null);
+          assert.equal(paused.revision, created.revision + 1);
+          assert.match(paused.pausedError ?? '', /Synthetic runtime failure/);
+
+          await personal.manage('schedule_update', { id: created.id, enabled: true });
+          const resumed = await current();
+          assert.equal(resumed.pausedError, null);
+          await run(failing, created.revision);
+          await seed(8, resumed.revision);
+          await run(failing, resumed.revision);
+          assert.equal((await current()).enabled, true);
+          await run(failing, resumed.revision);
+          assert.equal((await current()).enabled, false);
+        },
+      );
 
       await t.test(
         'a cut-off reply or invalid tool calls count as model failures without withdrawing the turn',

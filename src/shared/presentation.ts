@@ -170,6 +170,7 @@ const scheduleRunPresentation = z.strictObject({
   code: text(40).optional(),
   link: z.enum(['server', 'models', 'usage']).optional(),
   nextRunAt: instant.optional(),
+  pausedAfter: z.number().int().positive().optional(),
   timeZone: text(80),
 });
 export type ScheduleRunPresentation = z.infer<typeof scheduleRunPresentation>;

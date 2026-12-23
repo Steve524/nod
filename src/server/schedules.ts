@@ -25,6 +25,7 @@ import {
   type WorkUsage,
 } from '../shared/models.ts';
 import { scheduleLateAfterMs } from '../shared/presentation.ts';
+import { schedulePauseAfterFailures } from '../shared/schedule-timing.ts';
 import { shorten } from '../shared/text.ts';
 import { activeThreadSql } from './history.ts';
 import { waitingTurnSql } from './turn-chain.ts';
@@ -132,7 +133,7 @@ const historySchema = z
   })
   .strict();
 const columns =
-  'id,title,prompt,kind,cron,run_at AS "runAt",time_zone AS "timeZone",enabled,revision,next_run_at AS "nextRun",job_id AS "jobId",authority,baseline_observation AS "baselineObservation",watch,watch_marker AS "watchMarker",model,default_key AS "defaultKey",bot_id AS "botId"';
+  'id,title,prompt,kind,cron,run_at AS "runAt",time_zone AS "timeZone",enabled,revision,next_run_at AS "nextRun",job_id AS "jobId",authority,baseline_observation AS "baselineObservation",watch,watch_marker AS "watchMarker",model,default_key AS "defaultKey",bot_id AS "botId",paused_error AS "pausedError"';
 
 export interface ScheduleDependencies {
   analytics?: CaptureAnalytics;
@@ -207,6 +208,7 @@ interface ScheduleRow {
   watchMarker: string | null;
   model: ModelSelection | null;
   defaultKey: ScheduleDefaultKey | null;
+  pausedError: string | null;
 }
 
 interface ScheduleJob {
@@ -801,6 +803,45 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     if (accepted) refresh();
   }
 
+  async function pauseFailing(client: PoolClient, turnId: string) {
+    const failed = (
+      await client.query<ScheduleRow & { error: string }>(
+        `SELECT s.*,u.error FROM (SELECT ${columns} FROM schedules WHERE owner_id=$2) s
+         JOIN schedule_runs r ON r.schedule_id=s.id AND r.owner_id=$2 AND r.schedule_revision=s.revision
+         JOIN turns u ON u.owner_id=r.owner_id AND u.session_id=r.turn_id
+         WHERE u.id=$1 AND u.status='failed' AND s.enabled AND s.kind='recurring'`,
+        [turnId, ownerId],
+      )
+    ).rows[0];
+    if (!failed) return;
+    const { error, ...row } = failed;
+    const { failures } = (
+      await client.query<{ failures: number }>(
+        `WITH runs AS (
+           SELECT r.created_at,u.status,r.counted_failure FROM schedule_runs r ${runTurn}
+           WHERE r.owner_id=$1 AND r.schedule_id=$2 AND r.schedule_revision=$3
+         ) SELECT count(*)::int AS failures FROM runs
+         WHERE status='failed' AND counted_failure
+           AND created_at>COALESCE((SELECT max(created_at) FROM runs WHERE status='succeeded'),'-infinity')`,
+        [ownerId, row.id, row.revision],
+      )
+    ).rows[0]!;
+    if (failures < schedulePauseAfterFailures) return;
+    await cancelPending(client, row);
+    await client.query(
+      `UPDATE schedules SET enabled=false,job_id=NULL,next_run_at=NULL,revision=revision+1,paused_error=$3
+       WHERE id=$1 AND owner_id=$2`,
+      [row.id, ownerId, error],
+    );
+    afterCommit(client, () => {
+      refresh();
+      void transaction(async (retiring) =>
+        dependencies.retireScheduleConfirmations?.(retiring, row.id, true),
+      ).catch((cause: unknown) => logFailure('schedule_confirmations_retire_failed', cause));
+    });
+    return failures;
+  }
+
   async function initialize(options: { workers?: boolean } = {}) {
     const fresh = (
       await pool.query<{ fresh: boolean }>("SELECT to_regclass('first_briefs') IS NULL AS fresh")
@@ -851,7 +892,9 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       ALTER TABLE schedules DROP COLUMN IF EXISTS delivery_channel, DROP COLUMN IF EXISTS channel_source_id;
       ALTER TABLE schedule_runs ADD COLUMN IF NOT EXISTS skipped jsonb NOT NULL DEFAULT '[]'::jsonb,
         ADD COLUMN IF NOT EXISTS notice_shown boolean NOT NULL DEFAULT true,
-        ADD COLUMN IF NOT EXISTS model_failed boolean NOT NULL DEFAULT false;
+        ADD COLUMN IF NOT EXISTS model_failed boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS counted_failure boolean NOT NULL DEFAULT false;
+      ALTER TABLE schedules ADD COLUMN IF NOT EXISTS paused_error text;
       ALTER TABLE schedule_runs ALTER COLUMN notice_shown SET DEFAULT false;
       ALTER TABLE schedule_runs ADD COLUMN IF NOT EXISTS delivery_noticed boolean NOT NULL DEFAULT true;
       ALTER TABLE schedule_runs ALTER COLUMN delivery_noticed SET DEFAULT false;
@@ -1174,6 +1217,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       timeZone: row.timeZone,
       enabled: row.enabled,
       needsInstruction: needsInstruction(row.authority),
+      pausedError: row.pausedError,
       revision: row.revision,
       nextRun: row.nextRun?.toISOString() ?? null,
       lastRun: (await history({ limit: 1, scheduleId: row.id }, false, connection)).runs[0] ?? null,
@@ -1258,6 +1302,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       timeZone: row.timeZone,
       enabled: row.enabled,
       needsInstruction: needsInstruction(row.authority),
+      pausedError: row.pausedError,
       revision: row.revision,
       nextRun: row.nextRun?.toISOString() ?? null,
       lastRun: lastRuns.get(row.id) ?? null,
@@ -1675,6 +1720,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
              enabled=$9,authority=$10::jsonb,
              baseline_observation=COALESCE($11::jsonb,baseline_observation),
              watch=$12::jsonb,skipped=CASE WHEN $13 THEN jsonb_path_query_array(skipped,'$[*] ? (@.reason == "instruction")') ELSE skipped END,
+             paused_error=CASE WHEN $9 THEN NULL ELSE paused_error END,
              revision=revision+1 WHERE id=$1 AND owner_id=$2 RETURNING ${columns}`,
           [
             id,
@@ -1845,6 +1891,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     registerRoutes,
     planFirstBrief,
     scheduleDefault,
+    pauseFailing,
     validateCreate,
     validateUpdate,
     prepareChange,
