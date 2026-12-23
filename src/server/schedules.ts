@@ -817,14 +817,12 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     const { error, ...row } = failed;
     const { failures } = (
       await client.query<{ failures: number }>(
-        `WITH recent AS (
-           SELECT r.created_at,u.status,r.counted_failure FROM (
-             SELECT * FROM schedule_runs WHERE owner_id=$1 AND schedule_id=$2 AND schedule_revision=$3
-             ORDER BY created_at DESC,id DESC LIMIT 100
-           ) r ${runTurn}
-         ) SELECT count(*)::int AS failures FROM recent
+        `WITH runs AS (
+           SELECT r.created_at,u.status,r.counted_failure FROM schedule_runs r ${runTurn}
+           WHERE r.owner_id=$1 AND r.schedule_id=$2 AND r.schedule_revision=$3
+         ) SELECT count(*)::int AS failures FROM runs
          WHERE status='failed' AND counted_failure
-           AND created_at>COALESCE((SELECT max(created_at) FROM recent WHERE status='succeeded'),'-infinity')`,
+           AND created_at>COALESCE((SELECT max(created_at) FROM runs WHERE status='succeeded'),'-infinity')`,
         [ownerId, row.id, row.revision],
       )
     ).rows[0]!;
