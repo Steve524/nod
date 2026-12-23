@@ -10,7 +10,7 @@ import './composer-model.css';
 
 const ComposerModelMenu = lazy(() => import('./composer-model-menu'));
 
-export function ComposerModel({ chat }: { chat?: Bot }) {
+export default function ComposerModel({ chat }: { chat?: Bot }) {
   const { data } = usePageData<ModelsResponse>('/api/models');
   const [open, setOpen] = useState(false);
   const popup = useRef<HTMLDivElement>(null);
