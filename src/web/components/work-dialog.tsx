@@ -191,7 +191,10 @@ export default function WorkDialog({
                 </div>
               )}
               {plans.inactive.length > 0 && (
-                <details className="schedule-inactive" open={!plans.upcoming.length}>
+                <details
+                  className="schedule-inactive"
+                  open={!plans.upcoming.length || plans.inactive.some((item) => item.pausedError)}
+                >
                   <summary>
                     Inactive <span>{plans.inactive.length}</span>
                     <ChevronDown size={16} aria-hidden="true" />

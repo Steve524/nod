@@ -455,12 +455,15 @@ export function Scheduled({
   const inactive = (schedules.data ?? []).filter((schedule) => !upcoming.includes(schedule));
   const inactiveGroup = useRef<HTMLDetailsElement>(null);
   const showInactiveByDefault = upcoming.length === 0;
-  const hasActiveInactiveSchedule = inactive.some(
-    (schedule) => schedule.activeRun || activity.some((item) => item.scheduleId === schedule.id),
+  const shouldOpenInactive = inactive.some(
+    (schedule) =>
+      schedule.pausedError ||
+      schedule.activeRun ||
+      activity.some((item) => item.scheduleId === schedule.id),
   );
   useEffect(() => {
-    if (hasActiveInactiveSchedule && inactiveGroup.current) inactiveGroup.current.open = true;
-  }, [hasActiveInactiveSchedule, showInactiveByDefault]);
+    if (shouldOpenInactive && inactiveGroup.current) inactiveGroup.current.open = true;
+  }, [shouldOpenInactive, showInactiveByDefault]);
   const empty = Boolean(schedules.data && !schedules.data.length);
   return (
     <div className="content-page secondary-page tasks-page">
