@@ -47,7 +47,7 @@ function applyTheme(theme: Theme) {
   document.documentElement.style.colorScheme = theme;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', window.getComputedStyle(document.documentElement).backgroundColor);
+    ?.setAttribute('content', window.getComputedStyle(document.body).backgroundColor);
   window.dispatchEvent(new Event(changeEvent));
 }
 
