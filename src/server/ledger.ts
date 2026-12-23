@@ -25,7 +25,7 @@ import type { TrustAction, TrustEntry, TrustStep, TrustView } from '../shared/tr
 import { trustStepPage as stepPage } from '../shared/trust.ts';
 import { becauseOf, type TrustBasis } from './trust-basis.ts';
 import { workKindSql, workOriginSql } from './turn-chain.ts';
-import { recordedAction, toolTitle } from './action-presentation.ts';
+import { heldTitle, recordedAction, toolTitle } from './action-presentation.ts';
 import { workspaceCommandsSql, workspaceCommand } from './workspace-commands.ts';
 import { createTimeZoneFunction, ownerTimeZoneSql as zone } from './preferences.ts';
 import { formattingLocale, localeRegion, timeZoneRegion } from '../shared/date-locale.ts';
@@ -223,7 +223,7 @@ function presentStep(row: Record<string, any>): TrustStep {
   return {
     at,
     kind: 'tool',
-    title: toolTitle(String(row.summary)),
+    title: row.type === 'tool_held' ? heldTitle : toolTitle(String(row.summary)),
     ...(row.detail ? { detail: String(row.detail) } : {}),
     ...(row.type === 'tool_failed' ? { failed: true as const } : {}),
     ...helper,
@@ -1189,9 +1189,9 @@ export function createLedger({
   const stepUnion = `         SELECT e.turn_id,e.created_at AS at,'event' AS kind,e.type,e.summary,e.site AS detail,NULL::jsonb AS basis,
            false AS said,false AS whole,NULL::jsonb AS usage,NULL::float8 AS cost,e.parent_run_id IS NOT NULL AS helper,e.id::text AS id,NULL::jsonb AS command
          FROM turn_events e JOIN turns u ON u.id=e.turn_id AND u.owner_id=$1
-         WHERE e.turn_id=ANY($2::uuid[]) AND e.type IN ('step','thought','tool_complete','tool_failed')
+         WHERE e.turn_id=ANY($2::uuid[]) AND e.type IN ('step','thought','tool_complete','tool_failed','tool_held')
            AND e.command IS NULL
-           AND NOT (e.type<>'step' AND e.type<>'thought' AND e.summary IN ('apps','files'))
+           AND NOT (e.type NOT IN ('step','thought','tool_held') AND e.summary IN ('apps','files'))
          UNION ALL
          SELECT a.turn_id,a.created_at,'action',NULL,a.action,a.target,a.basis,m.id IS NOT NULL,
            COALESCE(regexp_replace(lower(m.text),'[^[:alnum:]]+','','g')=regexp_replace(lower(a.basis->>'quote'),'[^[:alnum:]]+','','g'),false),

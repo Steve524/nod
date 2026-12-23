@@ -10,6 +10,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { threadIdentity } from '../../ports/thread-identity.ts';
 import { audioEntries } from './audio.ts';
+import type { AgentStep } from '../../shared/sources.ts';
 
 const maximum = 64 * 1024 * 1024;
 const rebaseAt = 8 * 1024 * 1024;
@@ -125,6 +126,34 @@ export async function readPiSessionEntries(options: { threadId: string; sessionR
   if (!latest) return [];
   if (latest.info.size > maximum) throw failure();
   return entries(await readFile(latest.path)).slice(1);
+}
+
+export async function readPiSessionSteps(options: {
+  sessionId: string;
+  sessionRoot: string;
+}): Promise<AgentStep[]> {
+  const calls = new Map<string, unknown>();
+  const steps: AgentStep[] = [];
+  for (const entry of await readPiSessionEntries({
+    threadId: options.sessionId,
+    sessionRoot: options.sessionRoot,
+  })) {
+    if (entry.type !== 'message') continue;
+    const { message } = entry;
+    if (message.role === 'assistant')
+      for (const part of message.content ?? [])
+        if (part?.type === 'toolCall') calls.set(part.id, part.arguments);
+    if (message.role !== 'toolResult') continue;
+    const read = (message.details as { read?: unknown } | undefined)?.read;
+    steps.push({
+      tool: message.toolName,
+      args: calls.get(message.toolCallId),
+      text: message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'),
+      ...(message.isError ? { failed: true } : {}),
+      ...(Array.isArray(read) ? { read: read.map(String) } : {}),
+    });
+  }
+  return steps;
 }
 
 const restartType = 'nod-context-restart';

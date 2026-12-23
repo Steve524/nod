@@ -39,7 +39,12 @@ import {
 } from '../ports/agent.ts';
 import type { Computer, Workspace, WorkspaceSession } from '../ports/computer.ts';
 import { BrowserActionError } from '../ports/computer.ts';
-import { integrationResultSucceeded, ScheduledAppReadError } from '../ports/integrations.ts';
+import {
+  integrationResultSucceeded,
+  ScheduledAppReadError,
+  StepHeldError,
+} from '../ports/integrations.ts';
+import { withoutSource, sentDetails, type AgentStep } from '../shared/sources.ts';
 import { threadIdentity } from '../ports/thread-identity.ts';
 import {
   compactHistory,
@@ -559,6 +564,7 @@ export function createAgentRuntime(dependencies: {
     let requestRevision = 0;
     let taskStartRevision: number | undefined;
     const activeToolCalls = new Set<Promise<unknown>>();
+    const unsavedSteps: Array<AgentStep & { runId: string }> = [];
     const observe = (event: RuntimeObservation) => {
       if (signal.aborted && !(event.type === 'tool_end' && event.status === 'cancelled')) return;
       try {
@@ -1055,8 +1061,26 @@ export function createAgentRuntime(dependencies: {
               result = { ...result, content: [{ type: 'text', text: times }, ...result.content] };
           }
           if (nested) tracker.record({ name });
+          if (nested || source.parentRunId) {
+            const { read } = (result.details ?? {}) as { read?: string[] };
+            unsavedSteps.push({
+              ...(name === 'delegate' && read ? { read } : {}),
+              runId: source.runId,
+              tool: name,
+              args: params,
+              text: result.content
+                .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+                .join('\n'),
+            });
+          }
           end({ status: 'succeeded', output: fullOutput === undefined ? output : toolResult });
         } catch (error) {
+          if (error instanceof StepHeldError && !signal.aborted) {
+            if (!stopped) await context.emit('tool_held', eventLabel, event()).catch(() => {});
+            end({ status: 'succeeded', output: { status: 'held' } });
+            if (nested) throw error;
+            return textResult(error.message);
+          }
           if (!stopped)
             await context
               .emit(
@@ -1421,6 +1445,15 @@ export function createAgentRuntime(dependencies: {
                 (succeeded: boolean) => {
                   reportedReadResult = succeeded;
                 },
+                () => ({
+                  known: [
+                    context.memory ?? '',
+                    JSON.stringify(context.memoryBrief?.facts ?? []),
+                    JSON.stringify(context.account ?? {}),
+                    JSON.stringify(context.connectedApps ?? []),
+                  ],
+                  steps: unsavedSteps,
+                }),
               )
               .catch((error: unknown) => {
                 if (error instanceof ScheduledAppReadError && error.outage)
@@ -1535,6 +1568,17 @@ export function createAgentRuntime(dependencies: {
           }
           return result;
         };
+        const report = (text: string): AgentToolResult => {
+          const missing = new Set(
+            withoutSource(
+              [text],
+              [],
+              unsavedSteps.filter((step) => step.runId === runId),
+            ).map(({ key }) => key),
+          );
+          const read = sentDetails([text]).flatMap(({ key }) => (missing.has(key) ? [] : [key]));
+          return { content: [{ type: 'text', text }], details: { read } };
+        };
         const collectedAnswer = () =>
           answer.trim() ||
           (draftFresh && draftText.trim()) ||
@@ -1642,9 +1686,9 @@ export function createAgentRuntime(dependencies: {
           if (childFailure) throw childFailure;
           if (childTimedOut && !stopped) {
             completed = true;
-            return (
+            return report(
               collectedAnswer() ||
-              `Timed out after ${Math.round(childTimeoutMs / 1000)}s while working on "${title}". Use what other subagents found or try one quick lookup.`
+                `Timed out after ${Math.round(childTimeoutMs / 1000)}s while working on "${title}". Use what other subagents found or try one quick lookup.`,
             );
           }
           if (failure) throw new Error(`The subagent model request failed: ${failure}`);
@@ -1667,7 +1711,7 @@ export function createAgentRuntime(dependencies: {
             .catch(() => {});
         }
         signal.throwIfAborted();
-        return collectedAnswer() || 'The subagent finished without an answer.';
+        return report(collectedAnswer() || 'The subagent finished without an answer.');
       };
       const tools = bind(
         {

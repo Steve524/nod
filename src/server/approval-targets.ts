@@ -20,9 +20,11 @@ import {
 } from './owner-instructions.ts';
 import { lockThread, withTurnLock, type TurnRef } from './thread.ts';
 import { transaction } from './transaction.ts';
+import type { AskReason } from '../shared/trust.ts';
 import { askedBecause, type createTrust } from './trust.ts';
 
 type TrustService = ReturnType<typeof createTrust>;
+type Verdict = Awaited<ReturnType<TrustService['check']>>;
 type IntegrationsService = Awaited<ReturnType<typeof createIntegrations>>;
 type LedgerService = ReturnType<typeof createLedger>;
 type DiscoveredService = Awaited<ReturnType<typeof createDiscoveredConnections>>;
@@ -321,7 +323,8 @@ export function createApprovalTargetVerifier(options: {
     turn: TurnRef;
     action: string;
     prepared: Record<string, unknown>;
-    verdict: Awaited<ReturnType<TrustService['check']>>;
+    verdict:
+      Verdict | (Omit<Extract<Verdict, { confirm: true }>, 'reason'> & { reason: AskReason });
     readWork: 'read' | 'background';
     signal?: AbortSignal;
     httpDetails?: Awaited<ReturnType<DiscoveredService['approvalDetails']>>;

@@ -42,11 +42,11 @@ import {
   type TrustFailureCode,
 } from '../shared/trust.ts';
 
-export type TrustReason = AskReason;
+export type TrustReason = Exclude<AskReason, 'unsourced'>;
 
 export const askReasonVersion = 2;
 
-export function askedBecause(verdict: { reason: TrustReason; trustCheck?: TrustCheck }) {
+export function askedBecause(verdict: { reason: AskReason; trustCheck?: TrustCheck }) {
   return {
     reason: verdict.reason,
     reasonVersion: askReasonVersion,

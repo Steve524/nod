@@ -83,6 +83,7 @@ export interface MessageApproval {
   bodyCut?: true;
   cardQuestion?: string;
   reason?: AskReason;
+  unsourced?: string[];
   trustCheck?: TrustCheck;
 }
 export interface SubmitMessageResponse {

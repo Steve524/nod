@@ -16,6 +16,7 @@ export const askReasons = [
   'schedule',
   'check_failed',
   'answer_rejected',
+  'unsourced',
 ] as const;
 export type AskReason = (typeof askReasons)[number];
 

@@ -78,10 +78,11 @@ const askTexts: Record<AskReason, string> = {
   schedule: 'The schedule doesn’t cover this',
   check_failed: 'The action check failed',
   answer_rejected: 'The action check gave no usable answer',
+  unsourced: 'Nod found no source for some details',
 };
 
 function ApprovalReason({
-  approval: { reason, trustCheck: check },
+  approval: { reason, trustCheck: check, unsourced },
 }: {
   approval: MessageApproval;
 }) {
@@ -94,8 +95,11 @@ function ApprovalReason({
         : undefined;
   return (
     <p className="approval-reason">
-      {askTexts[reason]}
+      {reason === 'unsourced' && unsourced?.length ? null : askTexts[reason]}
       {detail?.length ? ` (${detail.join(', ')})` : ''}
+      {unsourced?.length ? (
+        <span className="approval-unsourced">Nod found no source for {unsourced.join(', ')}</span>
+      ) : null}
     </p>
   );
 }

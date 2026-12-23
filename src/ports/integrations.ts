@@ -263,6 +263,7 @@ export interface IntegrationBackoff {
   status: number;
   code?: IntegrationConnectionError['code'];
 }
+export class StepHeldError extends Error {}
 export class ScheduledAppReadError extends Error {
   readonly refused: boolean;
   readonly outage: boolean;

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Task, TaskCancelReason, TaskDetail, TaskStatus } from '../shared/contracts.ts';
 import type { ModelSelection, WorkKind } from '../shared/models.ts';
 import { modelSelectionInput } from './models.ts';
-import { recordedAction, toolTitle } from './action-presentation.ts';
+import { heldTitle, recordedAction, toolTitle } from './action-presentation.ts';
 import { workspaceCommandsSql, workspaceCommand } from './workspace-commands.ts';
 import type { ChannelPresentation } from './channels.ts';
 import { classifyVerificationReply } from '../shared/verification-code.ts';
@@ -1281,7 +1281,7 @@ export function createTasks(options: {
         await pool.query<TaskDetail['events'][number]>(
           `SELECT e.id,e.type,e.summary,e.site,e.run_id AS "runId",e.parent_run_id AS "parentRunId",e.created_at AS "createdAt"
          FROM turn_events e JOIN turns u ON u.id=e.turn_id
-         WHERE u.task_id=$1 AND u.owner_id=$2 AND e.type IN ('step','tool_complete','tool_failed')
+         WHERE u.task_id=$1 AND u.owner_id=$2 AND e.type IN ('step','tool_complete','tool_failed','tool_held')
            AND NOT (e.type='tool_complete' AND e.summary='apps')
          UNION ALL
          SELECT a.id,'action',a.action,a.target,NULL,NULL,a.created_at
@@ -1301,7 +1301,10 @@ export function createTasks(options: {
         }
         return event.type === 'message' || event.type === 'step'
           ? event
-          : { ...event, summary: toolTitle(event.summary) };
+          : {
+              ...event,
+              summary: event.type === 'tool_held' ? heldTitle : toolTitle(event.summary),
+            };
       });
       if (task.cancelReason && task.closedAt)
         events.push({

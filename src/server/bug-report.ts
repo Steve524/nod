@@ -410,7 +410,7 @@ export async function buildFeedbackReport(options: FeedbackReportOptions) {
     collect(
       'execution',
       `SELECT e.id,e.turn_id,e.run_id,e.parent_run_id,e.session_id,e.call_id,e.type,
-       CASE WHEN e.type IN ('tool_start','tool_complete','tool_failed') THEN e.summary END AS tool,
+       CASE WHEN e.type IN ('tool_start','tool_complete','tool_failed','tool_held') THEN e.summary END AS tool,
        e.created_at FROM turn_events e JOIN turns t ON t.id=e.turn_id
        WHERE t.owner_id=$1 AND e.created_at BETWEEN $2 AND $3 ORDER BY e.created_at DESC,e.id DESC`,
       (row) => ({
@@ -431,6 +431,7 @@ export async function buildFeedbackReport(options: FeedbackReportOptions) {
           'tool_start',
           'tool_complete',
           'tool_failed',
+          'tool_held',
           'agent_start',
           'agent_complete',
           'agent_cancelled',

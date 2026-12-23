@@ -14,6 +14,7 @@ import type {
 import type { ProactiveIssue } from '../shared/proactivity.ts';
 import type { ModelSelection } from '../shared/models.ts';
 import type { MemoryBrief } from './memory-recall.ts';
+import type { AgentStep } from '../shared/sources.ts';
 
 export interface ModelUsageObservation {
   type: 'model_usage';
@@ -275,6 +276,7 @@ export interface RuntimeContext {
     admit?: (asks: boolean, read?: boolean) => Promise<void>,
     nested?: boolean,
     onReadResult?: (succeeded: boolean) => void,
+    seen?: () => { known: string[]; steps: AgentStep[] },
   ): Promise<unknown>;
 
   manage(
@@ -449,6 +451,7 @@ export interface AgentSession {
 }
 export interface Agent {
   open(options: AgentSessionOptions): Promise<AgentSession>;
+  steps?(sessionId: string): Promise<AgentStep[]>;
   dispose(): void | Promise<void>;
 }
 export interface ModelFailure {

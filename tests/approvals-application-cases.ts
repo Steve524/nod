@@ -161,6 +161,7 @@ export const approvalCases = inParts(
       }
     >();
     const batchErrors: string[] = [];
+    let plannedDetailsRead = true;
     const parts = new Map<string, { action: string; args: Record<string, unknown> }>();
     let partsWaiting = 0;
     let partsArrived = () => {};
@@ -449,6 +450,16 @@ export const approvalCases = inParts(
       {
         models,
         agent: {
+          steps: async () =>
+            plannedDetailsRead
+              ? [
+                  {
+                    tool: 'apps',
+                    args: { action: 'GMAIL_FETCH_EMAILS', args: {} },
+                    text: JSON.stringify([...plans.values(), ...batches.values()]),
+                  },
+                ]
+              : [],
           async open(options) {
             runtimeCommands.set(options.turnId, options.runTool);
             for (const tool of options.tools)
@@ -1793,6 +1804,83 @@ export const approvalCases = inParts(
         },
       );
 
+      await inPart(
+        'a send with details from no source is held once, then waits for the owner',
+        async () => {
+          const sends = () =>
+            integrationFixture.writes.filter((write) => write.action === 'GMAIL_SEND_EMAIL').length;
+          const before = sends();
+          const send = (body: string): FixtureCall => ({
+            action: 'GMAIL_SEND_EMAIL',
+            args: { recipient_email: 'ana@example.test', subject: 'Synthetic plan', body },
+          });
+          const invented = 'https://made.example.test/up';
+          const events = async (turnId: string) =>
+            (
+              await pool.query<{ type: string }>(
+                "SELECT type FROM turn_events WHERE turn_id=$1 AND type IN ('tool_held','tool_failed','tool_complete') ORDER BY created_at,id",
+                [turnId],
+              )
+            ).rows.map(({ type }) => type);
+          const start = async (text: string, calls: FixtureCall[]) => {
+            asked.add(text);
+            batches.set(text, { subagents: false, sequential: true, calls });
+            const { turnId } = await submitUserMessage(text);
+            await waitFor(turnId, 'waiting|succeeded');
+            return turnId;
+          };
+          plannedDetailsRead = false;
+          try {
+            const held = await start(`Email the plan to ana@example.test ${randomUUID()}`, [
+              send(`The plan is at ${invented}.`),
+              send('The plan is ready.'),
+            ]);
+            await waitFor(held, 'succeeded');
+            assert.deepEqual(await events(held), ['tool_held', 'tool_complete']);
+            assert.equal(sends(), before + 1);
+            assert.deepEqual(await approvalsFor(held), []);
+
+            const only = await start(`Send the plan to ana@example.test ${randomUUID()}`, [
+              send(`The plan is at ${invented}.`),
+            ]);
+            await waitFor(only, 'succeeded');
+            assert.equal(sends(), before + 1);
+            assert.deepEqual(
+              (await pool.query('SELECT outside_action_at,error FROM turns WHERE id=$1', [only]))
+                .rows,
+              [{ outside_action_at: null, error: null }],
+            );
+            assert.equal(
+              (await pool.query('SELECT 1 FROM app_actions WHERE turn_id=$1', [only])).rowCount,
+              0,
+            );
+
+            const again = await start(`Mail the plan to ana@example.test ${randomUUID()}`, [
+              send(`The plan is at ${invented}.`),
+              send(`The plan: ${invented}`),
+            ]);
+            assert.equal(sends(), before + 1);
+            const [card] = await approvalsFor(again);
+            assert.equal(card.status, 'pending');
+            assert.equal(card.details.reason, 'unsourced');
+            assert.deepEqual(card.details.unsourced, [invented]);
+            assert.ok((await confirmationFor(card)).includes(invented));
+            repeatAfterConfirm = send(`The plan: ${invented}`);
+            const accepted = await request('POST', '/api/messages', {
+              text: 'Yes',
+              replyToMessageId: card.confirmation_message_id,
+              clientMessageId: randomUUID(),
+            });
+            const resumed = accepted.json().turnId as string;
+            await waitFor(resumed, 'succeeded');
+            assert.equal((await approvalsFor(again))[0].status, 'completed');
+            assert.deepEqual(await events(resumed), ['tool_complete']);
+            assert.equal(sends(), before + 2);
+          } finally {
+            plannedDetailsRead = true;
+          }
+        },
+      );
       await inPart(
         'an unwritable question falls back to a fixed one, keeps earlier receipts and dispatches nothing',
         async (t) => {

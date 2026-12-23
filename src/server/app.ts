@@ -6,6 +6,8 @@ import {
   writtenAnswer,
   type AnswerChoice,
 } from '../shared/answer-choices.ts';
+import { publicText } from './communication.ts';
+import { shorten } from '../shared/text.ts';
 import { approvalContent, approvalTitle } from './action-presentation.ts';
 import Fastify, { type FastifyReply } from 'fastify';
 import multipart from '@fastify/multipart';
@@ -111,7 +113,7 @@ const messageFields = `m.id,m.mentions,m.speaker_bot_id AS "speakerBotId",(SELEC
      AND NOT EXISTS (SELECT 1 FROM approvals a JOIN chain c ON c.id IN (a.turn_id,a.execution_turn_id)
        WHERE a.owner_id=u.owner_id AND a.status IN ('confirmed','executing','uncertain','completed'))
  )) AS "retryable",
- CASE WHEN m.role='assistant' THEN (SELECT json_build_object('id',a.id,'status',a.status,'action',a.action,'title',a.title,'decline',a.decline,'cardQuestion',a.card_question,'reason',a.details->'reason','reasonVersion',a.details->'reasonVersion','trustCheck',a.details->'trustCheck','args',a.args,'failure',CASE WHEN a.status IN ('expired','uncertain') AND jsonb_typeof(a.result->'error')='string' THEN a.result->>'error' END,'active',u.status IN ('running','waiting'),'executionActive',e.status IN ('queued','running','waiting')) FROM approvals a
+ CASE WHEN m.role='assistant' THEN (SELECT json_build_object('id',a.id,'status',a.status,'action',a.action,'title',a.title,'decline',a.decline,'cardQuestion',a.card_question,'reason',a.details->'reason','reasonVersion',a.details->'reasonVersion','trustCheck',a.details->'trustCheck','unsourced',a.details->'unsourced','args',a.args,'failure',CASE WHEN a.status IN ('expired','uncertain') AND jsonb_typeof(a.result->'error')='string' THEN a.result->>'error' END,'active',u.status IN ('running','waiting'),'executionActive',e.status IN ('queued','running','waiting')) FROM approvals a
    JOIN turns u ON u.id=a.turn_id AND u.owner_id=a.owner_id LEFT JOIN turns e ON e.id=a.execution_turn_id AND e.owner_id=a.owner_id
    WHERE a.confirmation_message_id=m.id AND a.owner_id=m.owner_id LIMIT 1) END AS "approval",
  CASE WHEN m.role='assistant' AND (m.answer_choices IS NOT NULL OR EXISTS (SELECT 1 FROM approvals a WHERE a.confirmation_message_id=m.id AND a.owner_id=m.owner_id))
@@ -165,6 +167,7 @@ type ApprovalRow = {
   reason?: unknown;
   reasonVersion?: unknown;
   trustCheck?: unknown;
+  unsourced?: unknown;
   active: boolean;
   executionActive: boolean | null;
   failure?: string | null;
@@ -185,6 +188,7 @@ const askedSchema = z.object({
     ])
     .optional()
     .catch(undefined),
+  unsourced: z.array(z.string()).optional().catch(undefined),
 });
 
 function askedView(row: ApprovalRow) {
@@ -192,11 +196,18 @@ function askedView(row: ApprovalRow) {
     reason: row.reason,
     reasonVersion: row.reasonVersion ?? undefined,
     trustCheck: row.trustCheck ?? undefined,
+    unsourced: row.unsourced ?? undefined,
   });
   if (!asked.success) return {};
-  const { reason, reasonVersion, trustCheck } = asked.data;
+  const { reason, reasonVersion, trustCheck, unsourced } = asked.data;
   if (reason === 'unrequested' && (reasonVersion ?? 0) < askReasonVersion) return {};
-  return { reason, ...(trustCheck ? { trustCheck } : {}) };
+  return {
+    reason,
+    ...(trustCheck ? { trustCheck } : {}),
+    ...(unsourced?.length
+      ? { unsourced: unsourced.slice(0, 5).map((value) => publicText(shorten(value, 200))) }
+      : {}),
+  };
 }
 
 function approvalState(row: ApprovalRow): ApprovalState {

@@ -70,11 +70,11 @@ const query = (
     ORDER BY created_at DESC,id DESC LIMIT 1) s ON true
   LEFT JOIN LATERAL (SELECT true AS calling,e.site,e.detail,e.summary AS tool FROM turn_events e WHERE e.turn_id=u.id AND e.type='tool_start'
     AND e.call_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM turn_events c WHERE c.turn_id=e.turn_id
-      AND c.call_id=e.call_id AND c.type IN ('tool_complete','tool_failed'))
+      AND c.call_id=e.call_id AND c.type IN ('tool_complete','tool_failed','tool_held'))
     ORDER BY (e.site IS NOT NULL) DESC,e.created_at DESC,e.id DESC LIMIT 1) o ON true
   LEFT JOIN LATERAL (SELECT jsonb_agg(e ORDER BY e.created_at DESC,e.id DESC) AS recent FROM (
     SELECT * FROM (
-      SELECT DISTINCT ON (COALESCE(p.id,e.id)) e.id,e.summary,e.site,e.detail,e.created_at,p.summary AS step
+      SELECT DISTINCT ON (COALESCE(p.id,e.id)) e.id,CASE WHEN e.type='tool_held' THEN 'held' ELSE e.summary END AS summary,e.site,e.detail,e.created_at,p.summary AS step
       FROM turn_events e
       LEFT JOIN LATERAL (
         SELECT CASE WHEN p.type='step' AND btrim(p.summary,$2)<>'' THEN p.id END AS id,
@@ -84,7 +84,7 @@ const query = (
             AND p.created_at<=(SELECT b.created_at FROM turn_events b WHERE b.turn_id=u.id
               AND b.call_id=e.call_id AND b.type='tool_start' ORDER BY b.created_at DESC,b.id DESC LIMIT 1)
         ORDER BY p.created_at DESC,p.id DESC LIMIT 1) p ON true
-      WHERE e.turn_id=u.id AND e.type='tool_complete' AND e.summary NOT IN ('set status','tool search') AND (e.summary<>'skills' OR e.detail IS NOT NULL)
+      WHERE e.turn_id=u.id AND e.type IN ('tool_complete','tool_held') AND e.summary NOT IN ('set status','tool search') AND (e.summary<>'skills' OR e.detail IS NOT NULL)
         AND e.created_at>COALESCE((SELECT max(x.created_at) FROM turn_events x WHERE x.turn_id=u.id AND x.type='steered'),'-infinity')
       ORDER BY COALESCE(p.id,e.id),e.created_at DESC,e.id DESC) e
     ORDER BY e.created_at DESC,e.id DESC LIMIT 4) e) h ON true
@@ -92,7 +92,7 @@ const query = (
     (SELECT max(created_at) FROM turn_events WHERE turn_id=u.id) AS last,
     (SELECT max(created_at) FROM turn_events WHERE turn_id=u.id AND type='steered') AS steered,
     (SELECT max(created_at) FROM turn_events WHERE turn_id=u.id
-       AND type IN ('started','steered','step','thought','tool_start','tool_complete','tool_failed','agent_start')) AS worked,
+       AND type IN ('started','steered','step','thought','tool_start','tool_complete','tool_failed','tool_held','agent_start')) AS worked,
     (SELECT max(created_at) FROM turn_events WHERE turn_id=u.id AND type='final') AS finished) w
   WHERE u.owner_id=$1 AND u.status IN ('queued','running')
     AND (${ownerStarted()} OR t.id IS NOT NULL OR r.id IS NOT NULL)
