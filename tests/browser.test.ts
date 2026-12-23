@@ -9745,6 +9745,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
       const sends = [];
       globalThis.fetch = async (path, options = {}) => {
         if (path === '/api/apps') return Response.json([]);
+        if (path === '/api/models') return Response.json({ connections: [], selection: null });
         if (path === '/api/trust') return Response.json({});
         if (path === '/api/speech') return Response.json({ transcription: true });
         if (path === '/api/uploads/renew') {

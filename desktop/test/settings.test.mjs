@@ -12902,8 +12902,7 @@ test('computer use shows Nod working in an app during background steps, then hid
     role: 'button',
   });
   assert.deepEqual(await desktop.calls(), ['click @s1abcdef:e1']);
-  assert.deepEqual(desktop.events, ['background']);
-  await waitFor(() => assert.ok(desktop.events.includes('hidden')), { interval: 10 });
+  await waitFor(() => assert.deepEqual(desktop.events, ['background', 'hidden']), { interval: 10 });
 });
 
 test('computer use pastes with ctrl+v on Linux and Windows, and types from the front on Windows', async (t) => {

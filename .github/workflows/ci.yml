@@ -127,6 +127,7 @@ jobs:
           if [[ "$chrome" != /usr/bin/chromium ]]; then
             sudo ln -sf "$chrome" /usr/bin/chromium
           fi
+          /usr/bin/chromium --headless=new --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null
           sudo ln -s "$PWD" /app
           mkdir -p "$RUNNER_TEMP/integration-timings"
       - name: Fetch the pinned PostgreSQL build for host database tests
