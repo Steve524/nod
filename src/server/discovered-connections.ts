@@ -47,6 +47,7 @@ import {
 
 const envName = appEnvironmentNameSchema;
 const manualMcpService = /^mcp-[0-9a-f]{24}$/;
+const localApps = new Set(['n8n', 't3code']);
 
 const proposalSchema = z.object({
   service: z
@@ -546,7 +547,7 @@ export async function createDiscoveredConnections(
     const schemeless = !/^https?:\/\//i.test(parsed.instanceUrl);
     const url = URL.parse(schemeless ? `https://${parsed.instanceUrl}` : parsed.instanceUrl);
     if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-      throw error(`Enter your ${server.name} address, such as https://you.app.n8n.cloud.`);
+      throw error(`Enter your ${server.name} address, such as https://app.example.com.`);
     const typedPath = url.pathname.replace(/\/+$/, '');
     const servicePath = typedPath.endsWith(server.instancePath)
       ? typedPath
@@ -554,7 +555,7 @@ export async function createDiscoveredConnections(
     let endpoint = `${url.origin}${servicePath}`;
     let local = false;
     await options.transport.validateEndpoint(endpoint).catch(async () => {
-      if (pending.service !== 'n8n' || !options.local)
+      if (!localApps.has(pending.service) || !options.local)
         throw error(`Use a public HTTPS address for ${server.name}.`);
       if (schemeless) url.protocol = 'http:';
       endpoint = `${url.origin}${servicePath}`;
@@ -601,9 +602,9 @@ export async function createDiscoveredConnections(
       ? undefined
       : (
           await pool.query<{ id: string }>(
-            `SELECT id FROM discovered_connections WHERE owner_id=$1 AND service=$2
-             AND paths->0->>'endpoint'=$3 ORDER BY created_at LIMIT 1`,
-            [owner, pending.service, endpoint],
+            `SELECT id FROM discovered_connections WHERE owner_id=$1 AND (service=$2 OR service ~ $4)
+             AND paths->0->>'endpoint'=$3 ORDER BY service=$2 DESC,created_at LIMIT 1`,
+            [owner, pending.service, endpoint, manualMcpService.source],
           )
         ).rows[0]?.id;
     const updated = await pool.query(
@@ -624,9 +625,9 @@ export async function createDiscoveredConnections(
         : await beginOAuth(id, { returnTo: parsed.returnTo, clientId: parsed.clientId });
     } catch (cause) {
       await pool.query(
-        `UPDATE discovered_connection_proposals SET paths='[]'::jsonb,oauth_status=NULL,oauth_error=NULL,oauth_state_hash=NULL
+        `UPDATE discovered_connection_proposals SET paths='[]'::jsonb,connection_id=$3,oauth_status=NULL,oauth_error=NULL,oauth_state_hash=NULL
          WHERE id=$1 AND owner_id=$2 AND (oauth_status IS NULL OR oauth_status IN ('pending','failed'))`,
-        [id, owner],
+        [id, owner, pending.connection_id],
       );
       if (
         cause instanceof DiscoveredConnectionError &&
@@ -749,8 +750,15 @@ export async function createDiscoveredConnections(
       if (!used.rowCount) throw error('This connection request expired.', 409);
       if (pending.connection_id) {
         const target = await client.query<{ replaced_at: Date | null }>(
-          'SELECT replaced_at FROM discovered_connections WHERE id=$1 AND owner_id=$2 AND service=$3 FOR UPDATE',
-          [idToSave, owner, pending.service],
+          `SELECT replaced_at FROM discovered_connections WHERE id=$1 AND owner_id=$2
+           AND (service=$3 OR (service ~ $4 AND paths->0->>'endpoint'=$5)) FOR UPDATE`,
+          [
+            idToSave,
+            owner,
+            pending.service,
+            manualMcpService.source,
+            pending.paths[0]?.kind === 'mcp' ? pending.paths[0].endpoint : null,
+          ],
         );
         if (!target.rows[0]) throw error('This connected account is unavailable.', 404);
         const newer = await client.query(
@@ -763,8 +771,8 @@ export async function createDiscoveredConnections(
         if (newer.rowCount || (replacedAt && replacedAt >= pending.created_at))
           throw error('A newer sign-in exists for this account. Use the newest link.', 409);
         await client.query(
-          `UPDATE discovered_connections SET name=$4,account_name=$5,paths=$6,account_id=gen_random_uuid(),
-           reconnect_required=false,replaced_at=$7 WHERE id=$1 AND owner_id=$2 AND service=$3`,
+          `UPDATE discovered_connections SET service=$3,display_name=CASE WHEN service=$3 THEN display_name END,name=$4,account_name=$5,paths=$6,account_id=gen_random_uuid(),
+           reconnect_required=false,replaced_at=$7 WHERE id=$1 AND owner_id=$2`,
           [
             idToSave,
             owner,

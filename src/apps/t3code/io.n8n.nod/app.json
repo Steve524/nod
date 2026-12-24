@@ -1,0 +1,27 @@
+{
+  "$schema": "https://nod.n8n.io/docs/schemas/apps/v1/app.schema.json",
+  "displayName": "T3 Code",
+  "icon": "./io.n8n.nod/icon.svg",
+  "categories": ["Developer tools"],
+  "connection": {
+    "type": "mcp",
+    "endpoint": {
+      "source": "owner",
+      "path": "/mcp"
+    },
+    "authentication": ["oauth2", "bearer"],
+    "hints": {
+      "address": "Copy the MCP URL from Settings → Sharing & access in T3 Code, including https://.",
+      "token": "T3 Code uses browser sign-in. Use a token only if your server gives you one."
+    }
+  },
+  "prompts": [
+    "Start a T3 Code thread to fix the failing tests and tell me when it finishes.",
+    "Which of my T3 Code threads are waiting for me?"
+  ],
+  "requirements": ["A running T3 Code server that Nod's server can reach over HTTPS or localhost."],
+  "limitations": [
+    "Nod can do only what the access level you pick at sign-in allows.",
+    "T3 Code ends each sign-in after 30 days, so you reconnect once a month."
+  ]
+}

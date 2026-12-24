@@ -1,11 +1,11 @@
 ---
 title: MCP servers, APIs and CLIs
-description: Connect Notion, Linear, Qontext, n8n and other custom apps through their MCP servers, and let Nod set up other services through an MCP server, an HTTP API or a command-line tool.
+description: Connect Notion, Linear, Qontext, n8n, T3 Code and other custom apps through their MCP servers, and let Nod set up other services through an MCP server, an HTTP API or a command-line tool.
 sidebar:
   order: 4
 ---
 
-Besides [Composio apps](/connect/apps/), Nod connects to [custom apps](/connect/community-apps/) such as Notion, Linear, Qontext and n8n through their own MCP servers. For other services, it can set up an MCP server, an HTTP API or a command-line tool (CLI).
+Besides [Composio apps](/connect/apps/), Nod connects to [custom apps](/connect/community-apps/) such as Notion, Linear, Qontext, n8n and T3 Code through their own MCP servers. For other services, it can set up an MCP server, an HTTP API or a command-line tool (CLI).
 
 These built-in MCP apps use the same folder format as community apps. Browse their [app pages](/connect/community-apps/), or follow [Creating your own connectors](/contribute/apps/) to add one.
 
@@ -32,6 +32,18 @@ If n8n doesn't answer, turn on MCP access in n8n under **Settings**, **Instance-
 The address can be on Nod's computer or its local network, such as a self-hosted n8n. Inside Docker, `localhost` refers to Nod's container. Only an address you enter or confirm yourself can be local, never one the model proposes. Nod sends that connection's requests and its token only to that address. Browser sign-in can also use a sign-in service at another address when that address is public and uses HTTPS on the standard port. `localhost` and `127.0.0.1` count as the same address when the port matches, because n8n can name itself either way.
 
 Nod loads n8n's tools only when a task needs them and follows n8n's own guide for its tools, plus a short [n8n task guide](/how-it-works/skills/). It writes workflow code to a file in its workspace, checks it with n8n, then creates and tests the workflow with sample data before it reports back. A test doesn't run the steps that send or write to another service, so Nod checks the data each of those steps would have sent. Each n8n action goes through the [trust check](/trust/approvals/), like every app action. See [Build with n8n](/use/n8n/) for what to ask.
+
+## T3 Code
+
+Nod starts, follows and answers coding agents in [T3 Code](https://t3.codes) threads. In T3 Code, open **Settings**, **Sharing & access** and copy the **MCP URL**. In Nod, open **Apps**, select **Connect** on T3 Code and paste that address, including `https://`. T3 Code opens its own sign-in page, where you pick how much Nod may do. Read-only access can't start or message threads.
+
+The address can be on Nod's computer or your private network, under the same rules as n8n. T3 Code needs `https://` or `localhost` for sign-in. Each sign-in lasts 30 days, then **Apps** shows **Reconnect**.
+
+If you already added the same T3 Code address through **Connect MCP**, connecting it here upgrades that connection instead of adding a second one.
+
+One connection also reaches the machines you linked in T3 Code. Files are the exception: see [Send and receive files](#send-and-receive-files).
+
+When Nod starts a thread for a task, it doesn't wait in a loop. Its server checks the thread's status about once a minute without using a model, and wakes the task when the thread finishes, fails, stops or needs an answer. The check reads only the status and never starts, answers or changes a thread. The trust check decides whether Nod may follow the thread when the task saves the check. Everything Nod does in T3 Code goes through the [trust check](/trust/approvals/), like every app action.
 
 ## Connect another service
 
@@ -109,7 +121,7 @@ Files that apps send back, up to 90 MB each, are saved privately in the workspac
 To send a picture or file to a [T3 Code](https://t3.codes) thread, attach it in chat and ask Nod to start or message the thread. Nod passes the workspace file with the action, and its server uploads it to the address of the T3 Code connection you saved. The workspace never needs to reach that machine, and Nod's agent never sees the signed upload link. The approval rules above apply: nothing is uploaded before the action may run, and your yes covers the exact file.
 
 - Pictures can be PNG, JPEG, GIF or WebP, up to 10 MB each. Other files can be up to 50 MB each. Nod says which file is too large or unsupported before it sends anything.
-- T3 Code delivers files only to threads on the machine you connected. For threads on another machine, add that machine's own T3 Code address as a second MCP server, even if the two machines are linked in T3 Code.
+- T3 Code delivers files only to threads on the machine you connected. For threads on another machine, connect that machine's own T3 Code address as a second account, even if the two machines are linked in T3 Code.
 
 Other MCP servers, APIs and CLIs use their own upload methods.
 

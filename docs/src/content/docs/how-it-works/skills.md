@@ -30,7 +30,7 @@ The connected apps, schedules and watches, artifacts, and video links guides use
 
 ## The task guides
 
-The library combines task guides in [`src/runtime/skills`](https://github.com/n8n-io/nod/tree/main/src/runtime/skills) with app guides in [`src/apps`](https://github.com/n8n-io/nod/tree/main/src/apps). The table includes both sources. The n8n guide lives with its app definition.
+The library combines task guides in [`src/runtime/skills`](https://github.com/n8n-io/nod/tree/main/src/runtime/skills) with app guides in [`src/apps`](https://github.com/n8n-io/nod/tree/main/src/apps). The table includes both sources. The n8n and T3 Code guides live with their app definitions.
 
 | Home and life             | Work                    | Mail, files and research |
 | ------------------------- | ----------------------- | ------------------------ |
@@ -43,7 +43,7 @@ The library combines task guides in [`src/runtime/skills`](https://github.com/n8
 | `personal-finance`        | `software-and-websites` | `writing-and-content`    |
 | `privacy-and-accounts`    | `n8n`                   | `visual-replies`         |
 | `shopping`                | `nod`                   |                          |
-| `subscriptions-and-bills` |                         |                          |
+| `subscriptions-and-bills` | `t3code`                |                          |
 | `travel`                  |                         |                          |
 
 Eight guides have a reference for one specific case: recurring meetings, data imports, government forms, catalog synchronization, corpus research, purchase claims, existing travel bookings and n8n Telegram workflows.

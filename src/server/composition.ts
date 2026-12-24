@@ -251,6 +251,7 @@ import {
 import type { VaultActivityReason } from '../shared/contracts.ts';
 import { createTriage, getPreferences } from './triage.ts';
 import { createTasks } from './tasks.ts';
+import { checkT3Thread, watchT3Thread } from './t3-threads.ts';
 import { botAction, botChange, botCreate, botDelete, createBots } from './bots.ts';
 import { createActivity, createActivityLine } from './activity.ts';
 import {
@@ -1448,6 +1449,12 @@ async function initializeApplication(
           baseline: 'present',
           summary: `Workspace path ${check.target} is now present.`,
         };
+      }
+      if (check.kind === 't3_thread') {
+        const signal = AbortSignal.timeout(10_000);
+        return checkT3Thread(check, await discovered.servers(), (args) =>
+          discovered.execute('CONNECTED_MCP_CALL', args, undefined, signal),
+        );
       }
       const response = await safeRemoteFetch(check.target, {
         method: 'GET',
@@ -2791,9 +2798,32 @@ async function initializeApplication(
             sourcePrompt,
           );
         }
+        const { wakeCheck } = (raw ?? {}) as {
+          wakeCheck?: { kind: string; target: string; connectionId?: string } | null;
+        };
+        const input =
+          wakeCheck?.kind === 't3_thread'
+            ? {
+                ...(raw as object),
+                wakeCheck: await watchT3Thread(
+                  wakeCheck,
+                  await discovered.servers(),
+                  async (args) => {
+                    const action = 'CONNECTED_MCP_CALL';
+                    const { account, ...details } = await discovered.approvalDetails(action, args);
+                    const verdict = await trust.check(turn, action, {
+                      ...args,
+                      account,
+                      ...('tool' in details ? { mcpTool: details.tool } : {}),
+                    });
+                    return !verdict.confirm && verdict.basis.kind === 'read';
+                  },
+                ),
+              }
+            : raw;
         return tasks.execute(
           turn,
-          raw,
+          input,
           sourceMessageId,
           priorMessageId,
           priorHandoff,

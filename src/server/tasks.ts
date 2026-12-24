@@ -50,13 +50,16 @@ const waits = z.array(
 const nextCheck = z.iso.datetime({ offset: true });
 const wakeCheck = z
   .object({
-    kind: z.enum(['url_change', 'file_exists']),
+    kind: z.enum(['url_change', 'file_exists', 't3_thread']),
     target: z.string().trim().min(1).max(2000),
+    connectionId: z.uuid().optional(),
     baseline: z.string().max(256).optional(),
     intervalMinutes: z.number().int().min(1).max(1440).optional(),
     failures: z.number().int().min(0).max(10).optional(),
   })
   .strict();
+const wakeMinutes = (check: z.infer<typeof wakeCheck>) =>
+  check.intervalMinutes ?? (check.kind === 't3_thread' ? 1 : 15);
 const credentialUrl = /(?<![\w/])(?:[a-z][a-z\d+.-]*:)?\/\/[^/\s?#<>]*@/iu;
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list') }).strict(),
@@ -850,6 +853,9 @@ export function createTasks(options: {
             throw failure(
               'wakeCheck url_change requires a public HTTPS URL without embedded credentials.',
             );
+        } else if (request.wakeCheck.kind === 't3_thread') {
+          if (!request.wakeCheck.connectionId)
+            throw failure('wakeCheck t3_thread needs a connected T3 Code account.');
         } else if (
           request.wakeCheck.target.startsWith('/') ||
           request.wakeCheck.target.split(/[\\/]/).includes('..')
@@ -857,6 +863,10 @@ export function createTasks(options: {
           throw failure('wakeCheck file_exists requires a relative path inside the task folder.');
         }
       }
+      if (request.action === 'update' && request.wakeCheck && !request.nextCheck)
+        request.nextCheck = new Date(
+          Date.now() + wakeMinutes(request.wakeCheck) * 60_000,
+        ).toISOString();
       const updated =
         request.action === 'update'
           ? await client.query(
@@ -959,7 +969,7 @@ export function createTasks(options: {
       }
       if (plain.length) {
         await client.query(
-          'UPDATE tasks SET next_check=NULL WHERE id=ANY($1::uuid[]) AND owner_id=$2',
+          'UPDATE tasks SET next_check=NULL,wake_check=NULL WHERE id=ANY($1::uuid[]) AND owner_id=$2',
           [plain.map((row) => row.id), ownerId],
         );
         for (const row of plain)
@@ -990,7 +1000,7 @@ export function createTasks(options: {
             summary: `Wake check failed ${failures} times in a row (${failedReason.slice(0, 200)}).`,
           };
         } else {
-          const minutes = parsedCheck.intervalMinutes ?? 15;
+          const minutes = wakeMinutes(parsedCheck);
           const nextAt = new Date(Date.now() + minutes * 60_000);
           await transaction(async (client) => {
             if ((await lockThread(client)).id !== threadId) return;
@@ -1008,7 +1018,7 @@ export function createTasks(options: {
         }
       }
       if (!outcome.changed) {
-        const minutes = parsedCheck.intervalMinutes ?? 15;
+        const minutes = wakeMinutes(parsedCheck);
         const nextAt = new Date(Date.now() + minutes * 60_000);
         await transaction(async (client) => {
           if ((await lockThread(client)).id !== threadId) return;
@@ -1098,7 +1108,7 @@ export function createTasks(options: {
              closed_at=now(),updated_at=now()
              FROM turns u WHERE u.id=$1 AND u.owner_id=$2 AND t.id=u.task_id AND t.owner_id=u.owner_id
                AND t.state='open' AND t.applied_revision=t.revision AND (t.waiting_for='[]'::jsonb OR t.session_id IS DISTINCT FROM t.id)
-               AND (t.next_check IS NULL OR t.next_check<=now())
+               AND t.wake_check IS NULL AND (t.next_check IS NULL OR t.next_check<=now())
              RETURNING t.id,t.session_id,t.bot_id`,
             [turn.turnId, ownerId, result, finishMessageId ?? null],
           );

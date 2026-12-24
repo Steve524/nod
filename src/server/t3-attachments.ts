@@ -71,7 +71,7 @@ export function checkWorkspaceAttachments(
     throw new Error('This MCP tool does not accept workspace files, so nothing was sent.');
   if (input.environmentId !== undefined)
     throw new Error(
-      'T3 Code cannot pass files on to a linked machine, so nothing was sent. Use the T3 Code connection for the machine that has the thread, and leave out environmentId. If that machine has no connection, the owner can add its own T3 Code MCP address in Apps.',
+      'T3 Code cannot pass files on to a linked machine, so nothing was sent. Use the T3 Code connection for the machine that has the thread, and leave out environmentId. If that machine has no connection, the owner can connect its own T3 Code address in Apps.',
     );
 }
 
