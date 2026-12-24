@@ -291,6 +291,18 @@ export interface RuntimeContext {
     ids: string[],
   ): Promise<Map<string, { payload: unknown; expired: boolean }>>;
   task?(input: unknown): Promise<unknown>;
+  followUps?(): Promise<
+    | Pick<
+        RuntimeContext,
+        | 'prompt'
+        | 'currentMessageId'
+        | 'attachments'
+        | 'audioCaption'
+        | 'replyTo'
+        | 'conversationLanguage'
+      >
+    | undefined
+  >;
   takeMessages?(): Promise<
     Array<{
       id: string;
