@@ -106,7 +106,12 @@ To attach a workspace file to a Composio action, Nod passes `{workspaceFile, mim
 
 Files that apps send back, up to 90 MB each, are saved privately in the workspace one at a time. Nod sees each file's name, type and size, and up to four images of 5 MB or less. Nothing reaches your chat until Nod shares it.
 
-MCP servers, APIs and CLIs use their own upload methods.
+To send a picture or file to a [T3 Code](https://t3.codes) thread, attach it in chat and ask Nod to start or message the thread. Nod passes the workspace file with the action, and its server uploads it to the address of the T3 Code connection you saved. The workspace never needs to reach that machine, and Nod's agent never sees the signed upload link. The approval rules above apply: nothing is uploaded before the action may run, and your yes covers the exact file.
+
+- Pictures can be PNG, JPEG, GIF or WebP, up to 10 MB each. Other files can be up to 50 MB each. Nod says which file is too large or unsupported before it sends anything.
+- T3 Code delivers files only to threads on the machine you connected. For threads on another machine, add that machine's own T3 Code address as a second MCP server, even if the two machines are linked in T3 Code.
+
+Other MCP servers, APIs and CLIs use their own upload methods.
 
 ## Every action goes through the trust check
 

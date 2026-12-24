@@ -43,6 +43,13 @@ export interface DiscoveredTransport {
     input: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<unknown>;
+  upload?(
+    endpoint: string,
+    path: string,
+    mimeType: string,
+    bytes: Uint8Array,
+    signal?: AbortSignal,
+  ): Promise<void>;
 }
 export interface DiscoveredOAuthTokens {
   access_token: string;

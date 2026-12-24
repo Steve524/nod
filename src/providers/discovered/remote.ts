@@ -545,5 +545,22 @@ export function createDiscoveredTransport(
         throw new Error(`The remote MCP tool failed: ${failureText(result.content)}`);
       return mcpFiles(compact(result));
     },
+    async upload(endpoint, path, mimeType, bytes, signal) {
+      const url = new URL(path, endpoint);
+      if (url.origin !== new URL(endpoint).origin)
+        throw new Error('The upload must stay on the connected server.');
+      const response = await request(url, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: { 'Content-Type': mimeType },
+        body: Uint8Array.from(bytes),
+      });
+      const text = (await response.text()).trim().slice(0, 4000);
+      if (!response.ok)
+        throw new Error(
+          `The server refused the file (HTTP ${response.status})${text ? `: ${text}` : '.'}`,
+        );
+    },
   };
 }
