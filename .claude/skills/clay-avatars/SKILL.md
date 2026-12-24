@@ -5,6 +5,8 @@ description: Keep Nod's 3D paper avatars light and crash-free while changing the
 
 # Clay avatars
 
+To add a character, or change how one looks or acts, follow `.agents/skills/create-nod-character/SKILL.md` and use this skill for the limits.
+
 The avatars are small 3D characters folded from card and drawn live in WebGL, in one of two finishes: paper (lamp, self-shadow, grain and folds) or flat (one colour per piece). They are still the most expensive thing on screen and the part most likely to crash a weak or unusual GPU. This skill holds the rules learned so far, and a bench to check a change against them.
 
 ## How the renderer works
