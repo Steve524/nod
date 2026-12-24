@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { affectedTests, orderTests, readTimings } from './ci-tests.mjs';
 
 const checks = [
@@ -217,6 +219,29 @@ export function selectChecks(paths, event = 'workflow_dispatch') {
   return { ...scope, testMode, testFiles };
 }
 
+function selectFormatFiles(paths, exists) {
+  const formatsEverything =
+    /(^|\/)(\.prettier[^/]*|prettier\.config\.[^/]+|\.editorconfig|\.gitignore|package\.(json|yaml))$|^pnpm-lock\.yaml$/;
+  return paths === null || paths.some((path) => formatsEverything.test(path))
+    ? null
+    : paths.filter(exists);
+}
+
+export function localFormatFiles(root = process.cwd()) {
+  let base;
+  try {
+    base = git('-C', root, 'merge-base', 'HEAD', 'origin/main').trim();
+  } catch (error) {
+    console.error(`${error.message}\nEvery file will be checked.`);
+    return null;
+  }
+  const paths = [
+    git('-C', root, 'diff', '--name-only', '--no-renames', '-z', base),
+    git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z'),
+  ].flatMap((list) => list.split('\0').filter(Boolean));
+  return selectFormatFiles([...new Set(paths)], (path) => existsSync(join(root, path)));
+}
+
 export function selectDesktopTests(paths, available) {
   const applicationOnly =
     paths !== null &&
@@ -233,11 +258,19 @@ export function selectDesktopTests(paths, available) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--format')) {
-    const files = JSON.parse(process.env.NOD_FORMAT_FILES);
+    const files = process.env.NOD_FORMAT_FILES
+      ? JSON.parse(process.env.NOD_FORMAT_FILES)
+      : localFormatFiles();
     if (files === null || files.length)
       execFileSync(
-        'pnpm',
-        ['exec', 'prettier', '--check', '--ignore-unknown', '--', ...(files ?? ['.'])],
+        process.execPath,
+        [
+          fileURLToPath(import.meta.resolve('prettier/bin/prettier.cjs')),
+          '--check',
+          '--ignore-unknown',
+          '--',
+          ...(files ?? ['.']),
+        ],
         { stdio: 'inherit' },
       );
   } else if (process.argv.includes('--desktop-tests')) {
@@ -320,9 +353,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ? await readTimings(process.env.CI_TEST_TIMINGS)
       : {};
     const selectedFiles = [...selected].sort();
-    const formatAll =
-      paths === null ||
-      paths.some((path) => /^(\.prettier|package\.json$|pnpm-lock\.yaml$)/.test(path));
     const quality = ['format'];
     if (
       scope.types ||
@@ -351,9 +381,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         ),
       ),
       quality_checks: JSON.stringify(quality),
-      format_files: JSON.stringify(
-        formatAll ? null : paths.filter((path) => tracked.includes(path)),
-      ),
+      format_files: JSON.stringify(selectFormatFiles(paths, (path) => tracked.includes(path))),
     };
     if (process.env.GITHUB_OUTPUT)
       await appendFile(

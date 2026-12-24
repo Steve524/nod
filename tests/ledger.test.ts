@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import * as fc from 'fast-check';
 import pg from 'pg';
 import type { ProviderUsageEvent } from '../src/ports/provider-usage.ts';
 import { createLedger } from '../src/server/ledger.ts';
@@ -595,6 +596,7 @@ test(
     const db = await import('../src/server/db.ts');
     const { createHistorySearch } = await import('../src/server/history.ts');
     const { createIntegrations } = await import('../src/server/integrations.ts');
+    const { ownerChatRevision } = await import('../src/server/owner-instructions.ts');
     const pool = db.createPool({ connectionString: url.href, max: 4 });
     const owner = 'local-development';
     const threadId = randomUUID();
@@ -798,6 +800,101 @@ test(
           );
         },
       );
+
+      await t.test('the latest owner chat message is found without rereading turns', async () => {
+        const plans: Array<Array<Record<string, unknown>>> = [];
+        const explained = {
+          query: (async (sql: string, values?: unknown[]) => {
+            const { rows } = await pool.query(`EXPLAIN (FORMAT JSON) ${sql}`, values);
+            plans.push(collectNodes(rows[0]['QUERY PLAN'][0].Plan));
+            return { rows: [] };
+          }) as unknown as typeof pool.query,
+        };
+        await ownerChatRevision(explained, owner, threadId);
+        assert.equal(plans.length, 1);
+        assert.ok(plans[0]!.some((node) => node['Index Name'] === 'turns_message'));
+        assert.ok(
+          !plans[0]!.some(
+            (node) => node['Node Type'] === 'Seq Scan' && node['Relation Name'] === 'turns',
+          ),
+        );
+      });
+
+      await t.test('the latest owner chat message ignores tasks and other chats', async () => {
+        await pool.query('ALTER TABLE turns ADD COLUMN IF NOT EXISTS task_id uuid');
+        const bots = [null, randomUUID()];
+        const turn = fc.record({
+          source: fc.constantFrom('user', 'user', 'user', 'schedule'),
+          task: fc.constantFrom(false, false, true),
+          here: fc.boolean(),
+          mine: fc.constantFrom(true, true, false),
+        });
+        const message = fc.record({
+          role: fc.constantFrom('user', 'user', 'user', 'assistant'),
+          hidden: fc.constantFrom(false, false, false, true),
+          bot: fc.nat(1),
+          own: fc.option(turn),
+          linked: fc.array(turn, { maxLength: 2 }),
+        });
+        await fc.assert(
+          fc.asyncProperty(
+            fc.array(message, { maxLength: 8 }),
+            fc.nat(7),
+            async (messages, anchor) => {
+              const [chat, elsewhere] = [randomUUID(), randomUUID()];
+              const mine = `owner-${chat}`;
+              await pool.query(
+                'INSERT INTO threads(id,owner_id,archived_at) VALUES($1,$2,NULL),($3,$2,now())',
+                [chat, mine, elsewhere],
+              );
+              const saved = messages.map(({ own, linked, ...item }) => ({
+                ...item,
+                id: randomUUID(),
+                turnId: own && randomUUID(),
+                turns: own ? [own, ...linked] : linked,
+              }));
+              for (const [index, item] of saved.entries()) {
+                for (const [position, { source, task, here, mine: own }] of item.turns.entries()) {
+                  const direct = position === 0 && item.turnId;
+                  await pool.query(
+                    `INSERT INTO turns(id,owner_id,thread_id,session_id,source,message_id,prompt,status,task_id)
+                     VALUES($1,$2,$3,$3,$4,$5,'Synthetic','succeeded',$6)`,
+                    [
+                      direct || randomUUID(),
+                      own ? mine : 'someone-else',
+                      here ? chat : elsewhere,
+                      source,
+                      direct ? null : item.id,
+                      task ? randomUUID() : null,
+                    ],
+                  );
+                }
+                await pool.query(
+                  `INSERT INTO messages(id,owner_id,role,text,thread_id,turn_id,bot_id,hidden_at,created_at)
+                   VALUES($1,$2,$3,'Synthetic',$4,$5,$6,CASE WHEN $7 THEN now() END,now()+$8*interval '1 second')`,
+                  [item.id, mine, item.role, chat, item.turnId, bots[item.bot], item.hidden, index],
+                );
+              }
+              const sameChatAs = saved[anchor];
+              const expected = saved.findLast((item) => {
+                const own = item.turns.filter((entry) => entry.mine);
+                return (
+                  item.role === 'user' &&
+                  !item.hidden &&
+                  bots[item.bot] === (sameChatAs ? bots[sameChatAs.bot] : null) &&
+                  own.some((entry) => entry.source === 'user' && entry.here) &&
+                  own.every((entry) => !entry.task)
+                );
+              });
+              assert.equal(
+                await ownerChatRevision(pool, mine, chat, sameChatAs?.id ?? null),
+                expected?.id,
+              );
+            },
+          ),
+          { numRuns: 100 },
+        );
+      });
     } finally {
       await pool.end().catch(() => {});
       await db.pool.end().catch(() => {});

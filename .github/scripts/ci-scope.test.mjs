@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import * as fc from 'fast-check';
 import { parse } from 'yaml';
-import { selectChecks, selectDesktopTests } from './ci-scope.mjs';
+import { localFormatFiles, selectChecks, selectDesktopTests } from './ci-scope.mjs';
 import { readTimings, orderTests } from './ci-tests.mjs';
 
 const ciWorkflow = parse(await readFile(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
@@ -371,6 +372,80 @@ test('Git diffs handle renamed files, removed tests, release metadata and missin
   await writeFile(join(root, 'pnpm-lock.yaml'), 'synthetic: true\n');
   commit();
   assert.ok(JSON.parse(run(beforeLock).quality_checks).includes('lint'));
+});
+
+test('the local format check covers every file that differs from main', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'nod-format-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Synthetic CI', '-c', 'user.email=ci@example.test', ...args],
+      { cwd: work, encoding: 'utf8', stdio: 'pipe' },
+    );
+  const checked = () => localFormatFiles(work) ?? 'everything';
+  const names = ['a.ts', 'b with space.md', 'sub/c.json', 'sub/é.ts'];
+  await mkdir(join(work, 'sub'));
+  git('init', '--quiet', '--initial-branch=main');
+  git('config', 'commit.gpgsign', 'false');
+  git('config', 'core.hooksPath', '/dev/null');
+  for (const name of names.slice(0, 3)) await writeFile(join(work, name), 'main');
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'main');
+  assert.equal(checked(), 'everything');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.deepEqual(checked(), []);
+
+  const edit = fc.record({
+    name: fc.constantFrom(...names),
+    text: fc.constantFrom('main', 'one', 'two', null),
+    then: fc.constantFrom('leave', 'stage', 'commit'),
+  });
+  await fc.assert(
+    fc.asyncProperty(fc.array(edit, { minLength: 1, maxLength: 5 }), async (edits) => {
+      git('reset', '--quiet', '--hard', 'origin/main');
+      git('clean', '--quiet', '-fd');
+      const now = new Map(names.slice(0, 3).map((name) => [name, 'main']));
+      for (const { name, text, then } of edits) {
+        await mkdir(join(work, 'sub'), { recursive: true });
+        if (text === null) await rm(join(work, name), { force: true });
+        else await writeFile(join(work, name), text);
+        if (text === null) now.delete(name);
+        else now.set(name, text);
+        if (then !== 'leave') git('add', '--all');
+        if (then === 'commit') git('commit', '--quiet', '--allow-empty', '-m', 'edit');
+      }
+      const differs = [...now]
+        .filter(([name, text]) => !names.slice(0, 3).includes(name) || text !== 'main')
+        .map(([name]) => name);
+      const files = checked();
+      assert.deepEqual(
+        differs.filter((name) => !files.includes(name)),
+        [],
+      );
+      assert.deepEqual(
+        files.filter((name) => !now.has(name)),
+        [],
+      );
+    }),
+    { numRuns: 25 },
+  );
+
+  for (const config of [
+    '.prettierrc.json',
+    '.prettierignore',
+    '.gitignore',
+    'sub/.editorconfig',
+    'sub/package.json',
+    'package.yaml',
+    'prettier.config.mjs',
+  ]) {
+    git('reset', '--quiet', '--hard', 'origin/main');
+    git('clean', '--quiet', '-fd');
+    await mkdir(join(work, 'sub'), { recursive: true });
+    await writeFile(join(work, config), '{}');
+    assert.equal(checked(), 'everything');
+  }
 });
 
 test('slow test files start first and every selected file stays in the queue', async () => {
