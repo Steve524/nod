@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -217,6 +218,28 @@ export function selectChecks(paths, event = 'workflow_dispatch') {
   return { ...scope, testMode, testFiles };
 }
 
+function selectFormatFiles(paths, exists) {
+  const formatsEverything =
+    /(^|\/)\.(prettier[^/]*|editorconfig|gitignore)$|^(package\.json|pnpm-lock\.yaml)$/;
+  return paths === null || paths.some((path) => formatsEverything.test(path))
+    ? null
+    : paths.filter(exists);
+}
+
+function workingTreeChanges() {
+  let base;
+  try {
+    base = git('merge-base', 'HEAD', 'origin/main').trim();
+  } catch (error) {
+    console.error(`${error.message}\nEvery file will be checked.`);
+    return null;
+  }
+  return [
+    git('diff', '--name-only', '--no-renames', '-z', base),
+    git('ls-files', '--others', '--exclude-standard', '-z'),
+  ].flatMap((list) => list.split('\0').filter(Boolean));
+}
+
 export function selectDesktopTests(paths, available) {
   const applicationOnly =
     paths !== null &&
@@ -233,7 +256,9 @@ export function selectDesktopTests(paths, available) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--format')) {
-    const files = JSON.parse(process.env.NOD_FORMAT_FILES);
+    const files = process.env.NOD_FORMAT_FILES
+      ? JSON.parse(process.env.NOD_FORMAT_FILES)
+      : selectFormatFiles(workingTreeChanges(), existsSync);
     if (files === null || files.length)
       execFileSync(
         'pnpm',
@@ -320,9 +345,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ? await readTimings(process.env.CI_TEST_TIMINGS)
       : {};
     const selectedFiles = [...selected].sort();
-    const formatAll =
-      paths === null ||
-      paths.some((path) => /^(\.prettier|package\.json$|pnpm-lock\.yaml$)/.test(path));
     const quality = ['format'];
     if (
       scope.types ||
@@ -351,9 +373,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         ),
       ),
       quality_checks: JSON.stringify(quality),
-      format_files: JSON.stringify(
-        formatAll ? null : paths.filter((path) => tracked.includes(path)),
-      ),
+      format_files: JSON.stringify(selectFormatFiles(paths, (path) => tracked.includes(path))),
     };
     if (process.env.GITHUB_OUTPUT)
       await appendFile(

@@ -383,8 +383,8 @@ export async function ownerChatRevision(
     await pool.query<{ id: string }>(
       `SELECT m.id FROM messages m WHERE m.owner_id=$1 AND m.thread_id=$2 AND m.role='user' AND m.hidden_at IS NULL
     AND m.bot_id IS NOT DISTINCT FROM (SELECT x.bot_id FROM messages x WHERE x.id=$3::uuid AND x.owner_id=$1)
-    AND EXISTS (SELECT 1 FROM turns s WHERE s.owner_id=$1 AND s.thread_id=m.thread_id AND s.source='user' AND (s.message_id=m.id OR s.id=m.turn_id))
-    AND NOT EXISTS (SELECT 1 FROM turns u WHERE u.owner_id=$1 AND (u.message_id=m.id OR u.id=m.turn_id) AND to_jsonb(u)->>'task_id' IS NOT NULL)
+    AND (SELECT bool_or(u.source='user' AND u.thread_id=m.thread_id) AND bool_and(to_jsonb(u)->>'task_id' IS NULL)
+      FROM turns u WHERE u.owner_id=$1 AND (u.message_id=m.id OR u.id=m.turn_id))
     ORDER BY m.created_at DESC,m.id DESC LIMIT 1`,
       [ownerId, threadId, sameChatAs],
     )
