@@ -3360,9 +3360,8 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       const parts = [{ text: initialPrompt, audioCaption: loaded.audioCaption }];
       for (const message of extra) {
         const loadedExtra = await loadMessage(message.id);
-        attachments.push(
-          ...(await stageUploads(loadedExtra.uploads, loadedExtra.inputAttachments)),
-        );
+        loaded.uploads.push(...loadedExtra.uploads);
+        loaded.inputAttachments.push(...loadedExtra.inputAttachments);
         voice ||= loadedExtra.voice;
         loaded.replyTo ??= loadedExtra.replyTo;
         parts.push({ text: message.text, audioCaption: loadedExtra.audioCaption });
@@ -3375,7 +3374,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       return {
         prompt: initialPrompt,
         currentMessageId,
-        attachments,
+        attachments: await stageUploads(loaded.uploads, loaded.inputAttachments),
         ...(loaded.audioCaption !== undefined ? { audioCaption: loaded.audioCaption } : {}),
         replyTo: loaded.replyTo && describe(loaded.replyTo),
       };
