@@ -145,3 +145,20 @@ export function channelSetupBody(
     policyConfirmed,
   };
 }
+
+export function telegramState(setup: ChannelSetupSummary | undefined) {
+  const saved = Boolean(setup?.enabled);
+  const needsDelivery = saved && setup?.webhookStatus === 'registration_pending';
+  const ready = saved && !needsDelivery;
+  const paired = Boolean(ready && setup?.allowedUserId);
+  const expiry = saved ? setup?.pairingExpiresAt : undefined;
+  const expired = Boolean(expiry && Date.parse(expiry) <= Date.now());
+  return {
+    saved,
+    needsDelivery,
+    ready,
+    paired,
+    expired,
+    waiting: Boolean(ready && expiry && !expired),
+  };
+}

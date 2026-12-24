@@ -12,7 +12,6 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
-import { EditorContent } from '@tiptap/react';
 import { Progress } from '@base-ui/react/progress';
 import { openingEditor, takeOpening } from '../lib/opening';
 import type { Editor, JSONContent } from '@tiptap/core';
@@ -113,6 +112,19 @@ interface ComposerProps {
   onAttachmentHandled?(id: string): void;
   modelControl?: ReactNode;
   tools?: ReactNode;
+}
+
+function EditorSurface({ editor }: { editor: Editor | null }) {
+  const surface = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const element = surface.current!;
+    const { dom } = editor.view;
+    element.append(dom);
+    editor.setOptions({ element });
+    return () => dom.remove();
+  }, [editor]);
+  return <div ref={surface} />;
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
@@ -1233,7 +1245,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             })}
           </div>
         )}
-        <EditorContent editor={editor} />
+        <EditorSurface editor={editor} />
         {enableMentions && editor && (
           <Suspense fallback={null}>
             <MentionPicker editor={editor} />

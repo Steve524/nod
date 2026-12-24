@@ -112,10 +112,11 @@ function startupAssets(): Plugin {
             transfer += bytes;
           }),
         );
-        if (raw > limit || transfer > transferLimit)
-          throw new Error(
-            `The ${name} scripts and styles exceed the size limit. The build uses ${raw}/${limit} bytes before compression and ${transfer}/${transferLimit} bytes with Brotli. Check the static imports.`,
-          );
+        if (raw > limit || transfer > transferLimit) {
+          const message = `The ${name} scripts and styles exceed the size limit. The build uses ${raw}/${limit} bytes before compression and ${transfer}/${transferLimit} bytes with Brotli. Check the static imports.`;
+          if (process.env.NOD_SIZE_LIMITS !== 'warn') throw new Error(message);
+          console.warn(message);
+        }
       }
       await measure('sign-in', entryFiles('src/web/access.html'), 59_000, 19_000);
       const entryChunk = (path: RegExp) => {
@@ -135,7 +136,7 @@ function startupAssets(): Plugin {
       files.add(entryChunk(/[\\/]clay[\\/]surface\.js$/));
       for (const key of Object.keys(bundle))
         if (/^assets\/clay(?:-worker)?-[\w-]+\.js$/.test(key)) files.add(key);
-      await measure('chat', files, 1_790_000, 487_000);
+      await measure('chat', files, 1_790_000, 485_000);
       const analytics = chunks.find((chunk) =>
         /[\\/]web[\\/]lib[\\/]analytics-client\.ts$/.test(chunk.facadeModuleId ?? ''),
       );
@@ -145,7 +146,7 @@ function startupAssets(): Plugin {
       for (const file of analytics.dynamicImports) files.add(file);
       for (const file of Object.keys(bundle))
         if (/^assets\/survey-card-/.test(file)) files.add(file);
-      await measure('chat with surveys', files, 2_350_000, 642_000);
+      await measure('chat with surveys', files, 2_350_000, 640_000);
     },
   };
 }
@@ -201,11 +202,6 @@ export default defineConfig(({ mode }) => {
                     test: /[\\/]web[\\/]components[\\/]attachment-(?:status|glyph)\.tsx$/,
                   },
                   {
-                    name: 'work',
-                    test: /[\\/]web[\\/]components[\\/](?:bot-work|live-line)\.tsx$/,
-                    includeDependenciesRecursively: false,
-                  },
-                  {
                     name: 'connections',
                     test: /[\\/](?:shared[\\/]model-quota|web[\\/]lib[\\/](?:secondary-pages|connection-url)|web[\\/]components[\\/](?:service-logo|model-failure|connect-row)|web[\\/]ui[\\/]action-menu|web[\\/]hooks[\\/]use-app-sign-in)\.tsx?$/,
                   },
@@ -213,7 +209,6 @@ export default defineConfig(({ mode }) => {
                     name: 'preferences',
                     test: /[\\/]web[\\/](?:lib[\\/](?:schedule-reconciliation|preferences|date-format)|hooks[\\/]use-browser-time-zone)\.tsx?$/,
                   },
-                  { name: 'brand', test: /[\\/]web[\\/]components[\\/]brand\.tsx$/ },
                   { name: 'workspace', test: /[\\/]web[\\/]workspace\.tsx$/ },
                   {
                     name: 'message',

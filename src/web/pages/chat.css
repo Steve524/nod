@@ -58,23 +58,11 @@
   flex: 1;
   min-width: 0;
 }
-.voice-recorder-header {
-  justify-content: space-between;
-}
-.voice-recorder-header > .button-icon {
-  width: 28px;
-  height: 28px;
-  flex: none;
-}
 .voice-recorder-level svg,
 .recording-preview-position svg {
   display: block;
   width: 100%;
   height: 100%;
-}
-.voice-recorder-preview {
-  width: 36px;
-  padding: 0;
 }
 .recording-preview-position {
   position: relative;
@@ -622,53 +610,6 @@
 }
 .chat-page .live-line[open] > summary > .live-line-current {
   white-space: normal;
-}
-.task-todo {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.task-todo li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  color: var(--color-text-tertiary);
-  font-size: 13px;
-  line-height: 18px;
-}
-.task-todo-box {
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  border: 1.5px solid var(--color-border);
-  border-radius: 50%;
-  color: var(--color-text-inverse);
-}
-.task-todo li[data-s='done'] .task-todo-box {
-  border-color: var(--ink);
-  background: var(--ink);
-}
-.task-todo li[data-s='current'] {
-  color: var(--color-text);
-  font-weight: 500;
-}
-.task-todo li[data-s='current'] .task-todo-box {
-  border-color: var(--ink);
-}
-.task-todo[data-status='needs_you'] li[data-s='current'] .task-todo-box {
-  border-color: var(--accent);
-}
-.task-todo-count {
-  flex: 1;
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 @container (max-width: 520px) {
   button.task-chip .task-chip-title {
