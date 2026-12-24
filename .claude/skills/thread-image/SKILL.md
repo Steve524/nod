@@ -64,11 +64,11 @@ When the thread ran on this machine, run it here and go to step 4.
 
 ## 3. Bring it over from a linked machine
 
-1. Here, call `t3_attachment_prepare_upload` with the exact `sizeBytes` and media type. Keep the `attachmentId`.
+1. Here, call `t3_attachment_prepare_upload` with the exact `sizeBytes` and media type. Keep the `attachmentId`. The address accepts one file of that exact size for 10 minutes and can't read anything back, so prepare it right before delegating and give it only to that child.
 2. Build an upload address the other machine can reach. When `uploadUrl` points to `127.0.0.1`, join this machine's private network address for T3 Code (`tailscale serve status` shows it) and the returned `relativeUrl`.
 3. Use `delegate_task` with the source machine's `environmentId` and the source thread's `projectId`; without the project it can fail to find a matching repository. The child has none of this context, so put all of it in the task: the script, the tool ID, the size, the upload address, and these instructions:
    - work in a new temporary folder and change nothing else;
-   - upload only after the script succeeds, with `curl -sS --fail-with-body -H "Content-Type: <media type>" --data-binary "@<file>" "<upload address>"`;
+   - upload only after the script succeeds, with `curl -sS --fail-with-body -w "%{http_code}" -H "Content-Type: <media type>" --data-binary "@<file>" "<upload address>"`;
    - report the size, SHA-256 and HTTP status, never the log's contents or the image as text.
 
 ## 4. Check and return it
