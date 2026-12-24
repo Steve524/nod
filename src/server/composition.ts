@@ -152,6 +152,7 @@ import { createCommunication, publicText } from './communication.ts';
 import { logFailure } from './failure-log.ts';
 import { askedBecause, createTrust } from './trust.ts';
 import { createTrustPreview } from './trust-preview.ts';
+import { createSourceCheck } from './source-check.ts';
 import { untrustedBlock } from '../shared/untrusted.ts';
 import { createProactivity } from './proactivity.ts';
 import {
@@ -417,6 +418,7 @@ function lazyPiAgent(
       }));
   return {
     open: (sessionOptions) => load().then((agent) => agent.open(sessionOptions)),
+    steps: (sessionId) => load().then((agent) => agent.steps!(sessionId)),
     dispose: () =>
       instance
         ? instance.then(
@@ -2463,6 +2465,7 @@ async function initializeApplication(
       ? { decisions: ledger.decisions(adapters.trustDecisions) }
       : {}),
   });
+  const sourceCheck = createSourceCheck({ pool, ownerId, steps: adapters.agent.steps });
   const observations = createObservationSources(
     [
       createConnectionSources({
@@ -3110,7 +3113,10 @@ async function initializeApplication(
       localFiles: localFiles.available,
       computerUse: computerUse.available,
       chromeBrowser: chromeBrowser.available,
-      endTurn: (turnId) => chromeBrowser.endTurn(turnId),
+      endTurn: (turnId) => {
+        sourceCheck.endTurn(turnId);
+        chromeBrowser.endTurn(turnId);
+      },
       integration: async (turn, action, args, options) => {
         if (action === 'CONNECTED_HTTP') args = structuredClone(args);
         if (isChromeAction(action)) {
@@ -3397,7 +3403,12 @@ async function initializeApplication(
               ...('tool' in connectedDetails ? { mcpTool: connectedDetails.tool } : {}),
             }
           : rawTrustArgs;
-        const verdict = await trust.check(turn, action, trustArgs, options.signal);
+        const unsourced = await sourceCheck.check(turn, action, resolved ?? args, options.seen);
+        const checked = await trust.check(turn, action, trustArgs, options.signal);
+        const verdict =
+          unsourced.length && !checked.confirm && checked.basis.kind !== 'read'
+            ? { ...checked, confirm: true as const, reason: 'unsourced' as const }
+            : checked;
         const prepared = resolved ?? (await prepare());
         const confirmationSession = approvalTargets.createConfirmationSession({
           turn,
@@ -3447,7 +3458,9 @@ async function initializeApplication(
             );
             return result;
           },
-          details: verdict.confirm ? askedBecause(verdict) : {},
+          details: verdict.confirm
+            ? { ...askedBecause(verdict), ...(unsourced.length ? { unsourced } : {}) }
+            : {},
           prepareConfirmation: confirmationSession.prepareConfirmation,
         });
         return result;

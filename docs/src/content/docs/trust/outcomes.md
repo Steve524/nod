@@ -35,6 +35,8 @@ stateDiagram-v2
 
 When you say yes to an app action, the server runs that saved action once, and the task continues from the result. If the action can no longer run, for example because the account was disconnected after Nod asked, nothing is sent and the task continues knowing that. If it fails or is interrupted, it becomes uncertain, and Nod asks you to check the app before trying again. It never runs again on its own.
 
+A message [held to check its details](/trust/approvals/#details-nod-cant-trace) never ran, so it is neither failed nor uncertain. Nod can correct it and send it.
+
 ## Tasks and actions aren't retried
 
 | What                                   | If it fails                                                                                                                       |

@@ -1,6 +1,6 @@
 import type { Presentation } from '../shared/presentation.ts';
 import type { AnswerChoices } from '../shared/answer-choices.ts';
-import type { RuntimeContext } from '../ports/agent.ts';
+import type { AgentToolResult, RuntimeContext } from '../ports/agent.ts';
 import type { Computer } from '../ports/computer.ts';
 import type { ExecutionScope } from '../shared/execution.ts';
 
@@ -31,5 +31,5 @@ export interface Turn {
   checkInCost?(): { spent: string; plan: string } | undefined;
   confirm(result: unknown): Promise<unknown>;
   visited(browserId: string, url: string): void;
-  delegate?(title: string, instruction: string): Promise<string>;
+  delegate?(title: string, instruction: string): Promise<AgentToolResult>;
 }

@@ -1,3 +1,4 @@
+import { shorten } from '../shared/text.ts';
 import type { Pool } from 'pg';
 import { chromeInternalArgs, isChromeAction } from './chrome-browser.ts';
 import { computerInternalArgs, isComputerAction } from './computer-use.ts';
@@ -497,6 +498,23 @@ export function createCommunication(options: {
     proposal: ApprovalDescription,
     signal?: AbortSignal,
   ): Promise<ApprovalPresentation> {
+    const presentation = await describeAction(proposal, signal);
+    const unsourced = proposal.details?.unsourced;
+    if (!Array.isArray(unsourced) || !unsourced.length) return presentation;
+    const shown = unsourced
+      .slice(0, 5)
+      .map((value) => markdownValue(confirmationText(shorten(String(value), 200))));
+    const more = unsourced.length - shown.length;
+    return {
+      ...presentation,
+      question: `${presentation.question}\n\nNod found no source for ${shown.join(', ')}${more ? ` and ${more} more` : ''}. Check before you say yes.`,
+    };
+  }
+
+  async function describeAction(
+    proposal: ApprovalDescription,
+    signal?: AbortSignal,
+  ): Promise<ApprovalPresentation> {
     signal?.throwIfAborted();
     let action = proposal.action;
     let args = { ...proposal.args };
@@ -538,6 +556,7 @@ export function createCommunication(options: {
     delete details.reason;
     delete details.reasonVersion;
     delete details.trustCheck;
+    delete details.unsourced;
     const permanentDeletion =
       proposal.action === 'GMAIL_DELETE_DRAFT' || proposal.action === 'GMAIL_DELETE_MESSAGE';
     if (!permanentDeletion) {

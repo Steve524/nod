@@ -58,6 +58,7 @@ import {
   dropFailedInput,
   keptImages,
   openLocalSession,
+  readPiSessionSteps,
   removedImage,
   recoveryContext,
   requestStart,
@@ -661,6 +662,7 @@ export function createPiAgent(options: {
   const warming = new Map<string, () => Promise<void>>();
   const turnModels = new Map<string, string>();
   return {
+    steps: (sessionId) => readPiSessionSteps({ sessionId, sessionRoot: options.sessionRoot }),
     async open(input) {
       if (disposed) throw new Error('The agent service has stopped.');
       const resolved = await options.resolve?.(input.model);

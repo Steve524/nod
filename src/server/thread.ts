@@ -449,7 +449,11 @@ export interface ThreadDependencies {
     turn: TurnRef,
     action: string,
     args: Record<string, unknown>,
-    options: { signal: AbortSignal; admit?: (asks: boolean, read?: boolean) => Promise<void> },
+    options: {
+      signal: AbortSignal;
+      admit?: (asks: boolean, read?: boolean) => Promise<void>;
+      seen?: Parameters<RuntimeContext['integration']>[6];
+    },
   ) => Promise<unknown>;
   connections?: (
     action: 'list' | 'discover' | 'connect' | 'propose',
@@ -3509,12 +3513,13 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
           }
         : {}),
       integration: fenced(
-        async (action, args, callSignal?: AbortSignal, admit?, nested?, onReadResult?) => {
+        async (action, args, callSignal?: AbortSignal, admit?, nested?, onReadResult?, seen?) => {
           const operation = callSignal ? AbortSignal.any([signal, callSignal]) : signal;
           operation.throwIfAborted();
           const result = await dependencies.integration(ref, action, args, {
             signal: operation,
             admit,
+            seen,
           });
           operation.throwIfAborted();
           if (result && typeof result === 'object' && appConfirmation in result) return result;

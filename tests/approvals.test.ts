@@ -40,6 +40,7 @@ import type {
 import { serverNetwork } from '../src/server/network.ts';
 import { createErrorRedactor } from '../src/server/redaction.ts';
 import { classifyToolFailure } from '../src/runtime/index.ts';
+import { draftedContent, outgoing, withoutSource, type AgentStep } from '../src/shared/sources.ts';
 import {
   approvalContent,
   approvalTitle,
@@ -7458,4 +7459,197 @@ test('audit log records access denials and settings mutations without leaking se
   } finally {
     await app.close();
   }
+});
+
+test('an outgoing message is held only for links, addresses and amounts nothing supplied', () => {
+  const app = (action: string, args: object, text: string): AgentStep => ({
+    tool: 'apps',
+    args: { action, args },
+    text,
+  });
+  const bash = (command: string, text: string): AgentStep => ({
+    tool: 'bash',
+    args: { command },
+    text,
+  });
+  const missing = (body: string, known: string[] = [], steps: AgentStep[] = []) =>
+    withoutSource([body], known, steps).map(({ text }) => text);
+  const invoice = app(
+    'GMAIL_FETCH_EMAILS',
+    { query: 'invoice' },
+    '{"from":"Ana <ana@acme.example>","text":"Total due: 1200.00 USD\\nhttps:\\/\\/pay.acme.example\\/i\\/88?a=1&b=2","amount_due":4950}',
+  );
+  const invoices = app(
+    'STRIPE_LIST_INVOICES',
+    {},
+    '{"data":[{"amount":"310.50"},{"amount":"89.50"},{"amount":"1,600.00"}]}',
+  );
+  const passes: Array<[string, string[]?, AgentStep[]?]> = [
+    ['Hi Ana, thanks for the call. See you on 3 March at 14:30, room 1200.'],
+    ['Paying $1,200 today, ana@acme.example.', [], [invoice]],
+    ['We owe USD 1,200.00.', [], [invoice]],
+    ['We owe 1.200,00 €.', ['Pay them 1200 euros']],
+    ['We owe 1 200 € now.', ['Pay them 1200']],
+    ['We owe $1 200 now.', ['Pay them 1200']],
+    ['Try 3 times, then climb the 8 ft ladder.'],
+    ['See https://acme.example/a?b=2&a=1', ['https://acme.example/a?a=1&b=2']],
+    ['Budget is $1.2k.', ['The budget is $1,200']],
+    ['Raised $2.5 million.', ['They raised 2,500,000 dollars']],
+    ['The fee is $49.50.', [], [invoice]],
+    ['Pay at https://pay.acme.example/i/88?a=1&b=2.', [], [invoice]],
+    ['<a href="https://pay.acme.example/i/88?a=1&amp;b=2">Pay</a>', [], [invoice]],
+    ['Read [the plan](https://www.acme.example/plan/).', ['see acme.example/plan']],
+    ['Read <https://acme.example/plan|the plan>', ['https://acme.example/plan?utm_source=x']],
+    ['Our site is https://acme.example', ['write to ana@acme.example']],
+    [
+      'Doc: https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUv/edit',
+      [],
+      [app('GOOGLEDOCS_GET_DOCUMENT', {}, '{"documentId":"1AbCdEfGhIjKlMnOpQrStUv"}')],
+    ],
+    ['Two items at $300 and $45.50, so $345.50 in total.', ['items cost 300 and 45.50']],
+    ['3 seats at $40 comes to $120.', ['seats are $40']],
+    ['With 10% off, $200 becomes $180.', ['list price $200']],
+    ['Your open invoices total $2,000.', [], [invoices]],
+    ['Rent is $1200 and power is $88.', [], [bash('cat bills.csv', 'rent,450,1200,88\nid')]],
+    ['The total is $1,874.', [], [bash('python sum.py', '1874\n')]],
+    ['Found: https://found.example/a', [], [bash('cat notes.txt', 'https://found.example/a')]],
+    [
+      'See https://guess.example/page',
+      [],
+      [{ tool: 'fetch_content', args: { url: 'https://guess.example/page' }, text: '# Welcome' }],
+    ],
+    [
+      'Write to bo@acme.example',
+      [],
+      [app('GMAIL_SEARCH_PEOPLE', { query: 'bo@acme.example' }, '{"email":"bo@acme.example"}')],
+    ],
+    [
+      'Write to bo@acme.example',
+      [],
+      [
+        app('GMAIL_CREATE_EMAIL_DRAFT', { to: 'bo@acme.example' }, '{"id":"r-55"}'),
+        app('GMAIL_SEARCH_PEOPLE', { query: 'bo' }, '{"email":"bo@acme.example"}'),
+      ],
+    ],
+    [
+      'See https://found.example/a',
+      [],
+      [
+        app(
+          'NOTION_CREATE_PAGE',
+          { text: 'https://found.example/a' },
+          '{"id":48213,"parentId":null}',
+        ),
+        app('NOTION_SEARCH', { query: 'a' }, '{"url":"https://found.example/a"}'),
+      ],
+    ],
+    [
+      'Helper found https://found.example/a',
+      [],
+      [{ tool: 'delegate', args: {}, text: '', read: ['link:found.example/a'] }],
+    ],
+  ];
+  for (const [body, known, steps] of passes)
+    assert.deepEqual(missing(body, known, steps), [], `held by mistake: ${body}`);
+
+  const holds: Array<[string, string, string[]?, AgentStep[]?]> = [
+    ['Pay at https://pay.acme.example/i/89.', 'https://pay.acme.example/i/89', [], [invoice]],
+    ['See https://acme.example/plan/b', 'https://acme.example/plan/b', ['acme.example/plan']],
+    ['See https://acme.example/plan', 'https://acme.example/plan', ['acme.example/plan/b']],
+    ['See https://cme.example/a', 'https://cme.example/a', ['https://acme.example/a']],
+    ['Write to na@acme.example', 'na@acme.example', [], [invoice]],
+    ['We owe $1,300.', '$1,300', [], [invoice]],
+    ['We owe $12,000.', '$12,000', [], [invoice]],
+    ['We owe $200.', '$200', ['Pay them $1 200']],
+    [
+      'See https://acme.example/a?ref=abc',
+      'https://acme.example/a?ref=abc',
+      ['https://acme.example/a?ref=AbC'],
+    ],
+    [
+      'See https://made.example/up',
+      'https://made.example/up',
+      [],
+      [bash('echo https://made.example/up', 'https://made.example/up')],
+    ],
+    [
+      'See https://made.example/up',
+      'https://made.example/up',
+      [],
+      [
+        { tool: 'write', args: { path: 'a', content: 'https://made.example/up' }, text: 'Saved' },
+        { tool: 'read', args: { path: 'a' }, text: 'https://made.example/up' },
+      ],
+    ],
+    [
+      'See https://made.example/up',
+      'https://made.example/up',
+      [],
+      [
+        app('GOOGLEDOCS_CREATE_DOCUMENT', { text: 'https://made.example/up' }, '{"id":"d1"}'),
+        app('GOOGLEDOCS_GET_DOCUMENT', { id: 'd1' }, '{"text":"https://made.example/up"}'),
+      ],
+    ],
+    [
+      'See https://made.example/up',
+      'https://made.example/up',
+      [],
+      [{ tool: 'fetch_content', args: { url: 'https://made.example/up' }, text: 'Page not found' }],
+    ],
+    [
+      'Write to bo@acme.example',
+      'bo@acme.example',
+      [],
+      [
+        app(
+          'GMAIL_SEARCH_PEOPLE',
+          { query: 'bo@acme.example' },
+          '{"query":"bo@acme.example","results":[]}',
+        ),
+      ],
+    ],
+    [
+      'Write to bo@acme.example',
+      'bo@acme.example',
+      [],
+      [{ tool: 'send_message', args: {}, text: 'bo@acme.example' }],
+    ],
+    [
+      'Helper said https://made.example/up',
+      'https://made.example/up',
+      [],
+      [{ tool: 'delegate', args: {}, text: 'https://made.example/up', read: [] }],
+    ],
+  ];
+  for (const [body, detail, known, steps] of holds)
+    assert.deepEqual(missing(body, known, steps), [detail], `let through: ${body}`);
+
+  const sends = [
+    ['GMAIL_SEND_EMAIL', {}],
+    ['GMAIL_REPLY_TO_THREAD', {}],
+    ['SLACK_CHAT_POST_MESSAGE', {}],
+    ['LINEAR_CREATE_COMMENT', {}],
+    ['CONNECTED_MCP_CALL', { tool: 'sendMessage', input: {} }],
+    ['CONNECTED_HTTP', { method: 'POST', path: '/chat.postMessage' }],
+    ['CONNECTED_HTTP', { method: 'POST', path: '/v1/emails' }],
+    ['CONNECTED_HTTP', { method: 'POST', path: '/tickets/5/replies' }],
+    ['CONNECTED_CLI', { argv: ['issue', 'comment', '5'] }],
+  ] as const;
+  for (const [action, args] of sends) assert.ok(outgoing(action, args), action);
+  const others = [
+    ['GMAIL_FETCH_EMAILS', {}],
+    ['GMAIL_CREATE_EMAIL_DRAFT', {}],
+    ['REDDIT_RETRIEVE_POST_COMMENTS', {}],
+    ['GMAIL_DELETE_MESSAGE', {}],
+    ['CONNECTED_HTTP', { method: 'GET', path: '/messages' }],
+    ['CONNECTED_HTTP', { method: 'POST', path: '/comments/search' }],
+  ] as const;
+  for (const [action, args] of others) assert.equal(outgoing(action, args), undefined, action);
+
+  const drafted = draftedContent({ draft_id: 'r-123' }, [
+    app('GMAIL_CREATE_EMAIL_DRAFT', { body: 'https://made.example/up', to: 'a' }, '{"id":"r-123"}'),
+    app('GMAIL_UPDATE_DRAFT', { draft_id: 'r-123', body: 'No link' }, '{"id":"r-123"}'),
+    app('GMAIL_CREATE_EMAIL_DRAFT', { body: 'other' }, '{"id":"r-999"}'),
+  ]);
+  assert.deepEqual(drafted, { body: 'No link', to: 'a', draft_id: 'r-123' });
 });

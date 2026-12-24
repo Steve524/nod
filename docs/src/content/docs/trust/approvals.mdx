@@ -111,8 +111,38 @@ Each approval card says why the checker sent it to you. A sign-in ask shows the 
 | The schedule doesn't cover this           | A scheduled run, and the checker answered that the schedule's instruction doesn't cover the action.                                                                                                                                                                                                                                                                                                                                                                              |
 | The action check failed                   | The check couldn't run, for example because the model service was unreachable or the monthly spending limit was reached. The card adds the error type, the HTTP error status when the service gave one, and a cause code when there is one, such as `Error, HTTP 503`, `ModelServiceError, HTTP 429, decision_http` when the check service refused the request, `Error, decision_transport` when the check service couldn't be reached or timed out, or `Error, spending_limit`. |
 | The action check gave no usable answer    | Nod couldn't use what came back. The card adds a code: `no_answer` when the checker gave no usable answer or none is set up, `previous_instruction_unavailable` when a schedule change replaces an instruction Nod can no longer verify, so Nod asks you without consulting the checker, or the reason Nod rejected the source the checker named, such as `out_of_range` for a message that doesn't exist or `not_authorizable` for a reply that can't approve another action.   |
+| Nod found no source for some details      | The checker allowed the message, but it still had a detail Nod couldn't trace after one [source check](#details-nod-cant-trace). The card lists up to five.                                                                                                                                                                                                                                                                                                                      |
 
-The reason uses fixed values only. It never includes the action's arguments, your messages or the error text. In scheduled runs and background work, a failed or rejected check refuses the action instead of asking you.
+The reason uses fixed values only. It never includes the action's arguments, your messages or the error text. The list of details without a source comes from the message itself and stays on the card and in the question. In scheduled runs and background work, a failed or rejected check refuses the action instead of asking you.
+
+## Details Nod can't trace
+
+Before Nod sends or posts something to other people through a connected app, the server compares its links, email addresses and amounts with what Nod read and what you said. If one appears in neither, the step is held. Nothing is sent, and Nod is told which details to look up or take out.
+
+```mermaid
+flowchart TD
+  step[Nod wants to send] --> trace{{Every detail<br/>has a source?}}:::accent
+  trace -- yes --> check[Trust check]
+  trace -- no, first time --> held[Held: Nod looks it up<br/>or takes it out]
+  held --> step
+  trace -- no, same detail again --> ask([Asks you]):::accent
+```
+
+- **What counts as a source.** App results, web pages, files, your messages, your rules, your schedule's instruction, memory, messages you approved and your connected accounts. Text Nod wrote itself doesn't count, even when Nod reads it back from a file or a document. A helper's answer counts only for details the helper read.
+- **Formatting doesn't matter.** `$1,200`, `1200.00` and `1.200,00 €` are the same amount. The currency isn't compared. A link matches without `www`, tracking tags or a final slash.
+- **Totals are fine.** Nod accepts a sum, difference, multiple or percentage of traced amounts in the same message, the total of one column in a result, and any figure it calculated with a tool.
+- **Drafts are checked when they're sent.** Nod can save a draft with any detail. When it sends a draft it wrote in work it can still look back on, the draft's text is checked.
+- **It never loops.** Sending the same untraced detail again asks you instead of holding it again, and after three holds in one turn Nod always asks. The question names the detail. Your yes sends that exact message once.
+- **Skip approvals doesn't switch it off.** With [Skip approvals](#skip-approvals) on, a message that still has an untraced detail asks you.
+- **Schedules wait for you.** With nobody watching, the same question waits in your chat, as any other approval does. Nothing is sent until you answer.
+
+A source is not permission. This check can only hold a step or turn an allowed one into a question. The trust check still decides every send, and app and web content stays [untrusted](/trust/untrusted-content/).
+
+A held step shows as **Held to check its details. Nothing was sent** in the task's activity and in **Usage**. It never ran, so it isn't recorded as a failed or [uncertain](/trust/outcomes/) action.
+
+:::note[What it doesn't check]
+Quotes, names, dates, call times, amounts without a currency, text inside attachments and anything Nod types into a website. Nod can't trace a detail it saw only in a picture or heard only in a recording, so it asks you about those. A traced detail can still be the wrong one for this message.
+:::
 
 ## Workspace commands
 
@@ -171,6 +201,7 @@ While it is on, a line above the message box says so, with **Turn off**. The lin
 - changes to Nod's own settings, such as schedules, rules and limits;
 - anything on your own computer or in your own Chrome, and uploading a file on a website;
 - anything your [rules](#your-rules) say to ask about, or that you forbade or declined;
+- a message with a [detail Nod can't trace](#details-nod-cant-trace);
 - anything whose kind or effect is unclear, or that Nod couldn't check.
 
 | Where                                                          | What happens                                                                                               |
@@ -197,6 +228,7 @@ Nod's selected model first turns your question into one action. The same checker
 - **It's a prediction, not permission.** A preview runs nothing, asks for no approval and saves no rule. Your question isn't added to a chat, so it never counts as your words for a real action. The real action gets its own check with its exact details, and the checker can decide differently.
 - **It doesn't check whether the action can work**, for example whether the app is connected.
 - **It ignores [Skip approvals](#skip-approvals).** The preview answers as if it is off in every chat.
+- **It skips the [source check](#details-nod-cant-trace).** A real message with a detail Nod can't trace is still held or asks you.
 
 Each preview uses two or three model requests, recorded in **Usage** and counted toward your monthly limit.
 
@@ -270,6 +302,7 @@ It checks connected-app actions, browser steps that could submit or change somet
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Trust check and checker | [`src/server/trust.ts`](https://github.com/n8n-io/nod/blob/main/src/server/trust.ts) and [`src/server/trust-basis.ts`](https://github.com/n8n-io/nod/blob/main/src/server/trust-basis.ts)                         |
 | Preview                 | [`src/server/trust-preview.ts`](https://github.com/n8n-io/nod/blob/main/src/server/trust-preview.ts)                                                                                                              |
+| Source check            | [`src/server/source-check.ts`](https://github.com/n8n-io/nod/blob/main/src/server/source-check.ts) and [`src/shared/sources.ts`](https://github.com/n8n-io/nod/blob/main/src/shared/sources.ts)                   |
 | Confirmation text       | [`src/server/communication.ts`](https://github.com/n8n-io/nod/blob/main/src/server/communication.ts)                                                                                                              |
 | Confirmations, run once | [`src/server/approvals.ts`](https://github.com/n8n-io/nod/blob/main/src/server/approvals.ts)                                                                                                                      |
 | Browser steps           | [`src/runtime/tools.ts`](https://github.com/n8n-io/nod/blob/main/src/runtime/tools.ts) and [`src/providers/agent-browser/index.ts`](https://github.com/n8n-io/nod/blob/main/src/providers/agent-browser/index.ts) |

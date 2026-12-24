@@ -8181,6 +8181,11 @@ test('Pi runs and saves every read but sends one full copy per visible result', 
     threadId: execution.threadId,
     sessionRoot: directory,
   });
+  const steps = await agent.steps!(execution.sessionId);
+  assert.deepEqual(
+    steps.map(({ tool, args, text }) => ({ tool, action: Object(args).action, text })),
+    returned.map((text, index) => ({ tool: 'apps', action: actions[index]!.args.action, text })),
+  );
   const history = saved.flatMap((entry) => (entry.type === 'message' ? [entry.message] : []));
   const reads = history.filter((message) => message.role === 'toolResult');
   assert.deepEqual(

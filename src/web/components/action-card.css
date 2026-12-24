@@ -354,6 +354,11 @@ button.choice-card-row[data-readonly] {
   font-size: 13px;
   line-height: 20px;
 }
+.approval-unsourced {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
 .choice-card-heading .approval-reason {
   margin: 0;
 }

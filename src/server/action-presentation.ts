@@ -461,7 +461,10 @@ const chromeSteps: Record<string, string> = {
   close: 'Closed a tab in your Chrome',
 };
 
+export const heldTitle = 'Held to check its details. Nothing was sent';
+
 export function toolTitle(summary: string) {
+  if (summary === 'held') return heldTitle;
   if (tools[summary]) return tools[summary];
   const browser = /^browser ([a-z_]+)$/.exec(summary)?.[1];
   if (browser) return `Nod’s browser: ${browser.replaceAll('_', ' ')}`;
