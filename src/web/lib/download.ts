@@ -47,7 +47,7 @@ async function shareDownload(href: string, name: string) {
     if (reason === 'NotAllowedError') toast('The file is ready. Tap download again to save it.');
     else {
       waiting = undefined;
-      if (reason !== 'AbortError') toast(errorMessage(cause));
+      if (reason !== 'AbortError' && reason !== 'InvalidStateError') toast(errorMessage(cause));
     }
   }
 }

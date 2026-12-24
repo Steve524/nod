@@ -41,6 +41,7 @@ export function subscribeAppEvents(
     delay = Math.min(delay * 2, 30_000);
   }
   function release() {
+    clearTimeout(silence);
     source?.close();
     feedbackClient.sources = feedbackClient.sources.filter((item) => item !== source);
   }
@@ -124,7 +125,6 @@ export function subscribeAppEvents(
         document.removeEventListener('visibilitychange', onVisibility);
     }
     clearRetry();
-    clearTimeout(silence);
     release();
     source = undefined;
     unsubscribe();

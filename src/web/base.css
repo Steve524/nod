@@ -110,7 +110,7 @@ a svg {
   }
 }
 @media (pointer: coarse) {
-  :is(input, textarea, select, [contenteditable='true']) {
+  :is(input, textarea, select, [contenteditable='true']):not(.clay-dialog-name-input) {
     font-size: max(16px, 1em) !important;
   }
 }
