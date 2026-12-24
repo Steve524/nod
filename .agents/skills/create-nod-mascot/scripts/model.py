@@ -21,10 +21,11 @@ def smooth(a, b, x):
 
 class Mesh:
     def __init__(self):
-        self.v, self.n, self.uv, self.mat, self.tip, self.tone, self.sway, self.f, self.count = [], [], [], [], [], [], [], [], 0
+        self.v, self.n, self.uv, self.mat, self.tip, self.tone, self.sway, self.run, self.f, self.count = [], [], [], [], [], [], [], [], [], 0
 
-    def add(self, v, n, uv, f, mat, tip=0.0, tone=0.5, sway=0.0):
+    def add(self, v, n, uv, f, mat, tip=0.0, tone=0.5, sway=0.0, run=(0, -1, 0)):
         k = len(v)
+        self.run.append(unit(np.broadcast_to(np.asarray(run, float), (k, 3)).copy()))
         full = lambda x: np.broadcast_to(np.asarray(x, float), (k,)).copy()
         self.v.append(v); self.n.append(unit(n)); self.uv.append(uv)
         self.mat.append(full(mat)); self.tip.append(full(tip)); self.tone.append(full(tone)); self.sway.append(full(sway))
@@ -33,7 +34,7 @@ class Mesh:
 
     def done(self):
         self.parts = list(self.f)
-        for key in ('v', 'n', 'uv', 'mat', 'tip', 'tone', 'sway', 'f'):
+        for key in ('v', 'n', 'uv', 'mat', 'tip', 'tone', 'sway', 'run', 'f'):
             setattr(self, key, np.concatenate(getattr(self, key)))
 
 
@@ -136,7 +137,7 @@ def shell(az, rise, k=1.0):
     return np.stack([RX * k * rise * np.sin(az), np.zeros_like(rise), CZ + RZ * k * rise * np.cos(az)], -1)
 
 
-def lock_path(az, end, k, sweep, flick, start=84.0, rows=12, wave=0.0):
+def lock_path(az, end, k, sweep, flick, start=84.0, rows=12, wave=0.0, hook=0.0, root=0.0):
     e = np.radians(np.linspace(start, 0, 40))
     r = np.cos(e) ** 0.92
     y = RY * k * np.sin(e)
@@ -152,16 +153,16 @@ def lock_path(az, end, k, sweep, flick, start=84.0, rows=12, wave=0.0):
     t = np.linspace(0, 1, len(y))
     length = np.concatenate([[0], np.cumsum(np.hypot(np.diff(r) * RX, np.diff(y)))])
     s = length / length[-1]
-    a = az + sweep * s ** 3 + wave * np.sin(s * math.pi * 1.6) * s
+    a = az + sweep * s ** 3 + wave * np.sin(s * math.pi * 1.6) * s + hook * s ** 7
     p = shell(a, r, k)
     p[:, 1] = y
-    at = np.linspace(0, 1, rows) ** 0.9
+    at = root + (1 - root) * np.linspace(0, 1, rows) ** 0.85
     return np.stack([np.interp(at, s, p[:, i]) for i in range(3)], -1), at, length[-1]
 
 
-def add_lock(az, end, width, k=1.0, sweep=0.0, flick=0.05, tone=0.5, start=84.0, thick=0.26, rows=None, taper=0.5, wave=0.0):
+def add_lock(az, end, width, k=1.0, sweep=0.0, flick=0.05, tone=0.5, start=84.0, thick=0.26, rows=None, taper=0.34, wave=0.0, hook=0.0, root=0.0):
     rows = rows or (11 if width > 38 else 8)
-    p, s, length = lock_path(az, end, k, sweep, flick, start, rows, wave)
+    p, s, length = lock_path(az, end, k, sweep, flick, start, rows, wave, hook, root)
     t = unit(np.gradient(p, axis=0))
     axis = np.stack([np.zeros(len(p)), np.minimum(p[:, 1], 0) * 0 + np.clip(p[:, 1], 0, None) * .8, np.full(len(p), CZ)], -1)
     n = p - axis
@@ -169,7 +170,9 @@ def add_lock(az, end, width, k=1.0, sweep=0.0, flick=0.05, tone=0.5, start=84.0,
     b = np.cross(t, n)
     ring = np.hypot(p[:, 0] / RX, (p[:, 2] - CZ) / RZ)
     w = width * np.minimum(1, 0.16 + ring * 1.0)
-    w = w * np.maximum(0, 1 - np.clip((s - taper) / (1 - taper), 0, 1) ** 2.1)
+    w = w * np.maximum(0, 1 - np.clip((s - taper) / (1 - taper), 0, 1) ** 1.75)
+    if root:
+        w = w * smooth(root - .02, root + .22, s)
     phi = np.radians([-90, -48, 0, 48, 90] if width > 24 else [-90, 0, 90])
     ribs = len(phi)
     pos = p[:, None] + b[:, None] * (w[:, None] * np.sin(phi))[..., None] + n[:, None] * (thick * w[:, None] * (np.cos(phi) * 1.75 - .75))[..., None]
@@ -183,7 +186,7 @@ def add_lock(az, end, width, k=1.0, sweep=0.0, flick=0.05, tone=0.5, start=84.0,
     line = P['tip_line'] + rng.uniform(-35, 35)
     tip = smooth(line + 70, line - 95, depth) if end < P['tip_line'] else np.zeros_like(depth)
     sway = np.clip(-depth - 20, 0, None) * smooth(0, 300, -depth) * 0.75
-    M.add(pos.reshape(-1, 3), nrm.reshape(-1, 3), uv.reshape(-1, 2), grid_faces(rows, ribs), HAIR, tip.ravel(), tone, sway.ravel())
+    M.add(pos.reshape(-1, 3), nrm.reshape(-1, 3), uv.reshape(-1, 2), grid_faces(rows, ribs), HAIR, tip.ravel(), tone, sway.ravel(), np.repeat(t, ribs, 0))
 
 
 def hair_end(deg):
@@ -205,33 +208,44 @@ def cap():
     n[..., 1] = np.clip(n[..., 1], 0, None)
     u, v = np.meshgrid(np.linspace(0.02, .98, 37), np.linspace(.02, .98, rows))
     sway = np.clip(-g[..., 1] - 20, 0, None) * smooth(0, 300, -g[..., 1]) * .75
-    M.add(g.reshape(-1, 3), n.reshape(-1, 3), region('hair', u, v).reshape(-1, 2), grid_faces(rows, 37), HAIR, smooth(P['tip_line'] + 70, P['tip_line'] - 95, g[..., 1]).ravel(), 0.12, sway.ravel())
+    M.add(g.reshape(-1, 3), n.reshape(-1, 3), region('hair', u, v).reshape(-1, 2), grid_faces(rows, 37), HAIR, smooth(P['tip_line'] + 70, P['tip_line'] - 95, g[..., 1]).ravel(), 0.12, sway.ravel(), np.gradient(g, axis=0).reshape(-1, 3))
 
 
 def hair():
     cap()
     j = lambda x: rng.uniform(-x, x)
+
+    def wisps(deg, end, k, sweep, flick, tone, wave, count, root):
+        for _ in range(count):
+            o = rng.choice([-1, 1])
+            add_lock(math.radians(deg + o * (3 + abs(j(5)))), end * (.93 + j(.10)), 8 + j(3), k + .02, sweep + o * (.05 + abs(j(.10))), flick + j(.07), np.clip(tone + .1 + j(.2), 0, 1), rows=8, taper=.45, wave=wave, hook=j(.10), root=root + j(.06))
+
     for i in range(26):
         deg = -180 + (i + .5) * 360 / 26 + j(3)
         if abs(deg) > 46:
-            add_lock(math.radians(deg), hair_end(deg) - 25 + j(50), 74 + j(8), 0.965, j(.12), .06 + j(.06), .30 + j(.08), wave=j(.05))
+            add_lock(math.radians(deg), hair_end(deg) - 25 + j(50), 78 + j(8), 0.965, j(.12), .05 + j(.06), .32 + j(.08), taper=.56, wave=j(.05), hook=j(.08))
     for i in range(24):
         deg = -180 + (i + .5) * 15 + j(4)
         if abs(deg) < 37:
             continue
         side = math.copysign(1, deg)
-        end, width, sweep, wave = hair_end(deg) + j(60), 70 + j(10), side * .05 + j(.15), j(.07)
-        flick, tone = .17 + j(.08), .5 + j(.2)
-        add_lock(math.radians(deg), end, width, 1.0, sweep, flick, tone, wave=wave)
+        end, width, sweep, wave = hair_end(deg) + j(60), 76 + j(10), side * .04 + j(.14), j(.08)
+        flick, tone = .13 + j(.08), .5 + j(.16)
+        add_lock(math.radians(deg), end, width, 1.0, sweep, flick, tone, taper=.46, wave=wave, hook=-side * .07 + j(.08))
         for o in (-1, 1):
-            add_lock(math.radians(deg + o * (6 + j(1.5))), end * (.80 + j(.10)), 32 + j(6), 1.012, sweep + o * (.10 + j(.05)), flick + .07 + j(.05), tone + j(.14), taper=.4, wave=wave)
-    for i in range(20):
-        deg = -180 + (i + .5) * 18 + j(6)
+            add_lock(math.radians(deg + o * (6 + j(1.5))), end * (.82 + j(.10)), 36 + j(6), 1.014, sweep + o * (.08 + j(.05)), flick + .05 + j(.05), tone + j(.12), taper=.4, wave=wave, hook=-o * (.08 + j(.05)))
+        wisps(deg, end, 1.01, sweep, flick, tone, wave, 3 if abs(deg) < 130 else 1, .38)
+    for i in range(22):
+        deg = -180 + (i + .5) * 360 / 22 + j(6)
         if abs(deg) < 44:
             continue
-        add_lock(math.radians(deg), hair_end(deg) * (.55 + j(.16)), 40 + j(8), 1.035, j(.24), .15 + j(.07), .62 + j(.2), taper=.42, wave=j(.09))
+        add_lock(math.radians(deg), hair_end(deg) * (.58 + j(.16)), 42 + j(8), 1.036, j(.20), .12 + j(.06), .60 + j(.16), taper=.3, wave=j(.10), hook=j(.12))
     for deg, end, width, sweep, k, tone in P['bangs']:
-        add_lock(math.radians(deg), end, width, k, math.radians(sweep), 0.02, tone, 84.0, 0.24, None, 0.5, j(.025))
+        lean = math.copysign(1, sweep)
+        add_lock(math.radians(deg), end, width, k, math.radians(sweep), 0.02, tone, 84.0, 0.27, None, .38 if width > 20 else .5, lean * .018 + j(.02), lean * (.035 + abs(j(.03))))
+        if width > 40 and abs(deg) < 40:
+            for o in (-1, 1):
+                add_lock(math.radians(deg + o * 4.5), end + 14 + j(26), 9 + j(2), k + .024, math.radians(sweep) + o * .03, .02, tone + .12, rows=8, taper=.45, hook=o * .05, root=.45)
 def band_point(th, k=1.04):
     x = RX * k * np.sin(th)
     y = RY * k * np.cos(th)
@@ -426,7 +440,7 @@ S = P['scale']
 pos = M.v * S + np.array([0, P['lift'], P['push'] * S])
 sway = M.sway * S
 q = lambda x, top: np.clip(np.round(x * top), -top, top)
-vert = np.zeros(len(pos), dtype=[('p', '<i2', 3), ('mat', 'u1'), ('ao', 'u1'), ('n', 'i1', 3), ('tone', 'u1'), ('uv', '<u2', 2), ('tip', 'u1'), ('sway', 'u1'), ('pad', '<u2')])
+vert = np.zeros(len(pos), dtype=[('p', '<i2', 3), ('mat', 'u1'), ('ao', 'u1'), ('n', 'i1', 3), ('tone', 'u1'), ('uv', '<u2', 2), ('tip', 'u1'), ('sway', 'u1'), ('run', 'i1', 2)])
 vert['p'] = q(pos, 32767)
 vert['mat'] = M.mat
 vert['ao'] = M.ao * 255
@@ -435,6 +449,9 @@ vert['tone'] = np.clip(M.tone, 0, 1) * 255
 vert['uv'] = np.clip(M.uv, 0, 1) * 65535
 vert['tip'] = np.clip(M.tip, 0, 1) * 255
 vert['sway'] = np.clip(sway, 0, 1) * 255
+oct_ = M.run / np.abs(M.run).sum(-1, keepdims=True)
+fold = (1 - np.abs(oct_[:, [1, 0]])) * np.where(oct_[:, :2] >= 0, 1, -1)
+vert['run'] = q(np.where(oct_[:, 2:] < 0, fold, oct_[:, :2]), 127)
 lace = M.mat[M.f[:, 0]] == LACE
 depth = M.v[M.f[lace]].mean(1)[:, 2]
 parts = sorted((g for g in M.parts if M.mat[g[0, 0]] != LACE), key=lambda g: -M.v[g[:, 0]][:, 2].mean())

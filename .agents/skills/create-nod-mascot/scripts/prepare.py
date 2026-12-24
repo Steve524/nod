@@ -52,9 +52,9 @@ def spread(im):
     return np.where(hull[...,None]>0,im,soft)
 work,closed=spread(work),spread(closed)
 F=600; fx,fy=int(CX-F/2),445
-reg=dict(face=[0,0,512,512],hair=[512,0,256,256],fan=[512,256,192,192],iris=[704,256,64,64],trim=[512,448,256,64],closed=[0,512,512,160],ruff=[512,512,256,96])
+reg=dict(face=[0,0,512,512],hair=[512,0,512,256],fan=[512,256,192,192],iris=[704,256,64,64],trim=[512,448,256,64],closed=[0,512,512,160],ruff=[512,512,256,96])
 reg={k:[x*SS for x in r] for k,r in reg.items()}
-AW,AH=768*SS,672*SS
+AW,AH=1024*SS,672*SS
 atlas=np.zeros((AH,AW,4),np.uint8); atlas[...,3]=255
 def put(name,im,alpha=None):
     x,y,w,h=reg[name]; im=cv2.resize(im,(w,h),interpolation=cv2.INTER_AREA if im.shape[1]>=w else cv2.INTER_CUBIC)

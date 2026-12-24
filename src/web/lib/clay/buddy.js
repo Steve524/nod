@@ -6,6 +6,7 @@ layout(location=2) in vec3 aNormal;
 layout(location=3) in float aTone;
 layout(location=4) in vec2 aUv;
 layout(location=5) in vec2 aHang;
+layout(location=6) in vec2 aRun;
 
 uniform mat3 uRot, uCam;
 uniform vec2 uOffset, uScale, uSway;
@@ -13,7 +14,7 @@ uniform vec3 uView, uLamp;
 uniform float uGrow, uFloor, uPivot, uNear;
 uniform int uPass;
 
-out vec3 vNorm, vShade;
+out vec3 vNorm, vShade, vRun;
 out vec2 vUv;
 out vec4 vLook;
 
@@ -41,6 +42,9 @@ void main(){
   }
   vShade = lamp(p + n * 0.014) * 0.5 + 0.5;
   vNorm = n;
+  vec3 run = vec3(aRun, 1.0 - abs(aRun.x) - abs(aRun.y));
+  if(run.z < 0.0) run.xy = (1.0 - abs(run.yx)) * vec2(run.x < 0.0 ? -1.0 : 1.0, run.y < 0.0 ? -1.0 : 1.0);
+  vRun = uCam * (uRot * normalize(run));
   vUv = aUv;
   vLook = vec4(aKind.x, aKind.y / 255.0, aTone, aHang.x);
   float w = 1.0 - p.z * uNear;
@@ -49,7 +53,7 @@ void main(){
 
 export const FRAG = `#version 300 es
 precision highp float;
-in vec3 vNorm, vShade;
+in vec3 vNorm, vShade, vRun;
 in vec2 vUv;
 in vec4 vLook;
 
@@ -78,7 +82,9 @@ vec3 face(){
   vec4 e = uEyes[side];
   float mood = side == 0 ? uMood.x : uMood.y;
   float scrunch = side == 0 ? uScrunch.x : uScrunch.y;
-  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * scrunch) * (1.0 - abs(mood));
+  float both = min(uScrunch.x, uScrunch.y);
+  float brow = (side == 0 ? uScrunch.y : uScrunch.x) - both;
+  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both - 0.14 * (scrunch - both)) * (1.0 - abs(mood));
   open *= 1.0 + (uEyeScale - 1.0) * 0.7;
   float across = (f.x - e.x) / uHalf.x;
   float bow = max(0.0, 1.0 - across * across);
@@ -86,7 +92,8 @@ vec3 face(){
   float drop = (1.0 - max(open, 0.12)) * tall * bow;
   float lid = e.z - drop;
   float pull = f.y < lid ? clamp((f.y - e.w) / max(lid - e.w, 0.5), 0.0, 1.0) : 1.0 - smoothstep(lid, e.z + 46.0, f.y);
-  vec2 from = vec2(f.x, f.y + drop * pull);
+  float lift = brow * 11.0 * smoothstep(e.z + 4.0, e.z + 34.0, f.y) * (1.0 - smoothstep(e.z + 62.0, e.z + 105.0, f.y));
+  vec2 from = vec2(f.x, f.y + drop * pull - lift);
   vec4 skin = region(uFaceAt, vec2(from.x - uFace.x, uFace.y - from.y) / uFace.z);
   vec3 col = skin.rgb;
 
@@ -142,12 +149,18 @@ void main(){
     vec3 strand = texture(uAtlas, vUv).rgb;
     float grain = clamp((dot(strand, vec3(0.3, 0.5, 0.2)) - 0.17) * 6.0 + 0.5, 0.0, 1.0);
     vec3 tip = mix(uTips[1] * uTips[1], uTips[1], 0.18) * mix(0.80, 1.30, grain);
-    vec3 brown = mix(vec3(0.115, 0.078, 0.070), vec3(0.330, 0.225, 0.185), grain) * (0.62 + 0.76 * vLook.z);
+    vec3 brown = mix(vec3(0.090, 0.062, 0.058), vec3(0.315, 0.218, 0.186), grain) * (0.66 + 0.68 * vLook.z);
     vec3 base = mix(brown, tip, vLook.w);
-    float light = 0.42 + 0.72 * key + 0.30 * sky + 0.30 * vLook.w * (1.0 - lit * 0.7);
-    col = base * light * mix(0.26, 1.0, smoothstep(0.1, 0.8, ao));
-    float shine = pow(max(dot(normalize(n + vec3(0.0, (grain - 0.5) * 0.35, 0.0)), h), 0.0), 14.0);
-    col += mix(vec3(0.36, 0.235, 0.175), uTips[1] * 0.6, vLook.w) * shine * (0.35 + 0.65 * lit) * ao * mix(0.25, 0.75, grain);
+    float light = 0.42 + 0.70 * key + 0.30 * sky + 0.30 * vLook.w * (1.0 - lit * 0.7);
+    float deep = smoothstep(0.1, 0.8, ao);
+    col = base * light * mix(0.26, 1.0, deep);
+    vec3 run = normalize(vRun);
+    float near = dot(normalize(run + n * (0.10 + (grain - 0.5) * 0.30)), h);
+    float far = dot(normalize(run + n * (-0.16 + (grain - 0.5) * 0.45)), h);
+    float faces = smoothstep(0.0, 0.7, dot(n, h)) * (0.30 + 0.70 * lit) * deep;
+    float gloss = pow(max(1.0 - near * near, 0.0), 90.0) * 0.42;
+    float glow = pow(max(1.0 - far * far, 0.0), 16.0) * 0.38 * mix(0.35, 1.0, grain);
+    col += (mix(vec3(0.62, 0.50, 0.44), uTips[1] * 0.55, vLook.w) * gloss + mix(vec3(0.40, 0.235, 0.165), uTips[1] * 0.7, vLook.w) * glow) * faces;
     col += vec3(0.70, 0.36, 0.21) * rim * ao * mix(0.4, 0.9, grain);
     if(inside) col = base * 0.42;
   } else if(vLook.x < 2.5){
@@ -184,6 +197,7 @@ export function upload(gl, data, picture) {
     [1, gl.UNSIGNED_BYTE, true, 11],
     [2, gl.UNSIGNED_SHORT, true, 12],
     [2, gl.UNSIGNED_BYTE, true, 16],
+    [2, gl.BYTE, true, 18],
   ].forEach(([size, type, normalized, offset], at) => {
     gl.enableVertexAttribArray(at);
     gl.vertexAttribPointer(at, size, type, normalized, stride, offset);
