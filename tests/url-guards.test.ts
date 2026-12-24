@@ -19,6 +19,8 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import * as fc from 'fast-check';
+import rehypeRaw from 'rehype-raw';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { prerender } from 'react-dom/static';
@@ -498,6 +500,28 @@ test('connection navigation permits secure providers and same-origin app consent
     'http://localhost:4320@elsewhere.example/consent',
   ])
     assert.throws(() => connectionUrl(value, origin));
+});
+
+test('a connection link inside code never becomes an action', async () => {
+  const origin = 'http://localhost:4310';
+  const hosted = `${origin}/api/apps/connect/${'b'.repeat(43)}`;
+  const words = fc.stringMatching(/^[a-z ]{0,20}$/);
+  const wrap = fc.constantFrom<(link: string) => string>(
+    (link) => `\`${link}\``,
+    (link) => `\`\`\`\n${link}\n\`\`\``,
+    (link) => `~~~html\n${link}\n~~~`,
+    (link) => `<code>${link}</code>`,
+    (link) => `<pre>${link}</pre>`,
+  );
+  const link = fc.constantFrom(`[Connect Gmail](${hosted})`, `<a href="${hosted}">Connect</a>`);
+  assert.equal(messageSetupLinks(`[Connect Gmail](${hosted})`, origin, rehypeRaw).length, 1);
+  await fc.assert(
+    fc.property(words, wrap, link, words, (before, code, value, after) => {
+      const text = `${before}\n\n${code(value)}\n\n${after}`;
+      assert.deepEqual(messageSetupLinks(text, origin, rehypeRaw), []);
+    }),
+    { numRuns: 300 },
+  );
 });
 
 test('an owner-entered address binds every request and consent page to that instance', async () => {

@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, Code, Download } from '../ui/icons';
+import { downloadBlob } from '../lib/download';
 import type { FeedbackReport } from '../../shared/feedback';
 import { parseFeedbackActivity } from '../../shared/feedback-activity';
 import { integrationMetadata } from '../../shared/integrations';
@@ -242,14 +243,10 @@ export function FeedbackDiagnostics({
   );
   function download() {
     if (!report || !data) return;
-    const url = URL.createObjectURL(
+    downloadBlob(
       new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      'nod-diagnostic-report.json',
     );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'nod-diagnostic-report.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (

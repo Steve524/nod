@@ -92,6 +92,10 @@ export async function changeTheme(
 
 export function applyAccountTheme(theme?: ThemePreference) {
   accountTheme = theme;
+  if (theme && !desktopSettingsAvailable())
+    try {
+      window.localStorage.setItem(storageKey, theme);
+    } catch {}
   applyTheme(resolvedTheme());
 }
 

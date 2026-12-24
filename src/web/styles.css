@@ -234,6 +234,11 @@ select.input {
   flex-direction: column;
   min-width: 0;
   flex: 1;
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+:root[data-keyboard] .workspace-frame {
+  padding-bottom: 0;
 }
 .workspace-body {
   display: flex;
@@ -1244,7 +1249,7 @@ select.input {
 @media (max-width: 640px) {
   .workspace-frame {
     min-height: 0;
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding-left: env(safe-area-inset-left);
   }
 }
 @keyframes startup-fade {

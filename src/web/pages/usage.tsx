@@ -49,6 +49,7 @@ import {
   Notice,
 } from '../ui/ui';
 import { VaultUse } from '../components/vault-activity';
+import { startDownload } from '../lib/download';
 import { money } from '../lib/money';
 import { WorkspaceCommandDialog, WorkspaceCommandLine } from '../components/workspace-command';
 import '../components/account-region.css';
@@ -921,10 +922,7 @@ export function Usage({ hidden = false, titleId }: { hidden?: boolean; titleId?:
             variant="ghost"
             size="sm"
             onClick={() =>
-              Object.assign(document.createElement('a'), {
-                href: `/api/trust/export${session ? `?session=${session}` : ''}`,
-                download: '',
-              }).click()
+              startDownload(`/api/trust/export${session ? `?session=${session}` : ''}`)
             }
           >
             <Download size={16} aria-hidden="true" />

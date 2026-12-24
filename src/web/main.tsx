@@ -15,6 +15,7 @@ import './ui/action-menu.css';
 import './ui/tooltip.css';
 import { accessReady } from './bootstrap';
 import { configureAnalytics } from './lib/analytics';
+import { shareDownloadsFromHomeScreen } from './lib/download';
 import { sessionStore } from './lib/session';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -57,6 +58,7 @@ function updateAnalytics() {
   configureAnalytics(needsSurveys ? { ...next, surveys: false } : next);
   if (next?.enabled && !loading && (!client || needsSurveys)) void loadAnalytics();
 }
+shareDownloadsFromHomeScreen();
 sessionStore.subscribe(updateAnalytics);
 updateAnalytics();
 

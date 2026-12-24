@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
+import * as fc from 'fast-check';
 import pg from 'pg';
 import type { RuntimeContext, RuntimeResult } from '../src/ports/agent.ts';
 import type { AppState } from '../src/shared/contracts.ts';
@@ -338,3 +339,106 @@ test(
     }
   },
 );
+
+test('a web event stream that dies or goes silent is replaced, and only one is ever live', async (t) => {
+  const session = {
+    user: { id: 'owner', name: 'Alex', email: null, avatarUrl: null },
+    settings: {
+      theme: 'light',
+      onboardingCompleted: true,
+      usageData: false,
+      traces: false,
+    },
+    capabilities: { developer: false, traces: false, updatesEmail: false },
+  };
+  const names = ['window', 'document', 'EventSource', 'fetch'] as const;
+  const originals = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: 'visible',
+    documentElement: { dataset: {}, style: {} },
+    querySelector: () => null,
+  });
+  class Source {
+    static CLOSED = 2;
+    static all: Source[] = [];
+    readyState = 0;
+    onopen?: () => void;
+    onerror?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    constructor() {
+      Source.all.push(this);
+    }
+    close() {
+      this.readyState = 2;
+    }
+  }
+  const browser = Object.assign(new EventTarget(), {
+    location: { origin: 'http://localhost', pathname: '/' },
+    getComputedStyle: () => ({ backgroundColor: '' }),
+  });
+  const values = {
+    window: browser,
+    document: Object.assign(page, { body: {} }),
+    EventSource: Source,
+    fetch: async () => Response.json(session),
+  };
+  for (const name of names)
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value: values[name],
+    });
+  t.after(() => {
+    names.forEach((name, index) => {
+      const original = originals[index];
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  });
+  const { sessionStore } = await import('../src/web/lib/session.ts');
+  const { subscribeAppEvents } = await import('../src/web/lib/app-events.ts');
+  await sessionStore.refresh();
+  assert.equal(sessionStore.getSnapshot().session?.user?.id, 'owner');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const step = fc.oneof(
+    fc.constantFrom('open', 'message', 'drop', 'die', 'online', 'visible'),
+    fc.integer({ min: 1, max: 60 }),
+  );
+  await fc.assert(
+    fc.property(fc.array(step, { maxLength: 30 }), (steps) => {
+      Source.all = [];
+      const stop = subscribeAppEvents('owner', { open() {}, error() {}, message() {} });
+      const live = () => Source.all.filter((source) => source.readyState !== 2);
+      try {
+        for (const next of steps) {
+          const source = Source.all.at(-1)!;
+          if (typeof next === 'number') t.mock.timers.tick(next * 1000);
+          else if (next === 'online') browser.dispatchEvent(new Event('online'));
+          else if (next === 'visible') page.dispatchEvent(new Event('visibilitychange'));
+          else if (source.readyState !== 2) {
+            if (next === 'open') {
+              source.readyState = 1;
+              source.onopen?.();
+            } else if (next === 'message') source.onmessage?.({ data: '{}' });
+            else {
+              source.readyState = next === 'drop' ? 0 : 2;
+              source.onerror?.();
+            }
+          }
+          assert.ok(live().length <= 1, 'two live streams');
+        }
+        const before = Source.all.length;
+        t.mock.timers.tick(36_000);
+        assert.ok(Source.all.length > before, 'a silent stream was never replaced');
+        assert.equal(live().length, 1);
+      } finally {
+        stop();
+      }
+      const stopped = Source.all.length;
+      t.mock.timers.tick(120_000);
+      assert.equal(Source.all.length, stopped);
+      assert.equal(live().length, 0);
+    }),
+    { numRuns: 300 },
+  );
+});
