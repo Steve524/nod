@@ -47,9 +47,19 @@ function readThread(result: unknown) {
   throw new Error('T3 Code returned no readable thread status.');
 }
 
-function threadCall(
-  check: { target: string; connectionId?: string },
+type ThreadCheck = { target: string; connectionId?: string; pathId?: string };
+
+const threadCall = ({ target, connectionId, pathId }: ThreadCheck) => ({
+  connectionId,
+  pathId,
+  tool: 't3_thread_read',
+  input: { ...t3ThreadTarget(target), limit: 1, maxCharsPerItem: 1 },
+});
+
+export async function watchT3Thread<Check extends ThreadCheck>(
+  check: Check,
   servers: ConnectedMcpServer[],
+  mayRead: (args: ReturnType<typeof threadCall>) => Promise<boolean>,
 ) {
   const accounts = servers.filter((server) => server.service === 't3code');
   const account = check.connectionId
@@ -63,32 +73,17 @@ function threadCall(
         ? `Pass the connectionId of the T3 Code account that has this thread: ${accounts.map((server) => `${server.accountName} (${server.connectionId})`).join(', ')}.`
         : 'Connect T3 Code in Apps to follow its threads.',
     );
-  return {
-    connectionId: account.connectionId,
-    pathId: account.pathId,
-    tool: 't3_thread_read',
-    input: { ...t3ThreadTarget(check.target), limit: 1, maxCharsPerItem: 1 },
-  };
-}
-
-export async function watchT3Thread<Check extends Parameters<typeof threadCall>[0]>(
-  check: Check,
-  servers: ConnectedMcpServer[],
-  mayRead: (args: ReturnType<typeof threadCall>) => Promise<boolean>,
-) {
-  const args = threadCall(check, servers);
-  if (!(await mayRead(args)))
+  const watch = { ...check, connectionId: account.connectionId, pathId: account.pathId };
+  if (!(await mayRead(threadCall(watch))))
     throw new Error('The owner’s rules do not let Nod follow this thread on its own.');
-  return { ...check, connectionId: args.connectionId };
+  return watch;
 }
 
 export async function checkT3Thread(
-  check: Parameters<typeof threadCall>[0],
-  servers: ConnectedMcpServer[],
+  check: ThreadCheck,
   call: (args: ReturnType<typeof threadCall>) => Promise<unknown>,
 ) {
-  const args = threadCall(check, servers);
-  const thread = await call(args)
+  const thread = await call(threadCall(check))
     .then(readThread)
     .catch((cause: unknown) => {
       throw new Error('T3 Code did not return the thread’s status', { cause });

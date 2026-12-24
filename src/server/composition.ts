@@ -1452,7 +1452,7 @@ async function initializeApplication(
       }
       if (check.kind === 't3_thread') {
         const signal = AbortSignal.timeout(10_000);
-        return checkT3Thread(check, await discovered.servers(), (args) =>
+        return checkT3Thread(check, (args) =>
           discovered.execute('CONNECTED_MCP_CALL', args, undefined, signal),
         );
       }

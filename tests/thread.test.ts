@@ -2619,6 +2619,7 @@ test(
                 kind: 't3_thread',
                 target: 'synthetic-thread',
                 connectionId: randomUUID(),
+                pathId: randomUUID(),
               },
             })) as Task;
             const wait = Date.parse(waiting.nextCheck!) - Date.now();
@@ -2639,6 +2640,7 @@ test(
                 kind: 't3_thread',
                 target: 'synthetic-thread',
                 connectionId: randomUUID(),
+                pathId: randomUUID(),
               },
             });
           }

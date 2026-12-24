@@ -43,7 +43,7 @@ If you already added the same T3 Code address through **Connect MCP**, connectin
 
 One connection also reaches the machines you linked in T3 Code. Files are the exception: see [Send and receive files](#send-and-receive-files).
 
-When Nod starts a thread for a task, it doesn't wait in a loop. Its server checks the thread's status about once a minute without using a model, and wakes the task when the thread finishes, fails, stops or needs an answer. The check reads only the status and never starts, answers or changes a thread. The trust check decides whether Nod may follow the thread when the task saves the check. Everything Nod does in T3 Code goes through the [trust check](/trust/approvals/), like every app action.
+When Nod starts a thread for a task, it doesn't wait in a loop. Its server checks the thread's status about once a minute without using a model, and wakes the task when the thread finishes, fails, stops or needs an answer. The check reads only the status and never starts, answers or changes a thread. The trust check decides whether Nod may follow the thread when the task saves the check, and the check ends if you reconnect T3 Code. Everything Nod does in T3 Code goes through the [trust check](/trust/approvals/), like every app action.
 
 ## Connect another service
 

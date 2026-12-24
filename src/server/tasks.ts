@@ -53,6 +53,7 @@ const wakeCheck = z
     kind: z.enum(['url_change', 'file_exists', 't3_thread']),
     target: z.string().trim().min(1).max(2000),
     connectionId: z.uuid().optional(),
+    pathId: z.uuid().optional(),
     baseline: z.string().max(256).optional(),
     intervalMinutes: z.number().int().min(1).max(1440).optional(),
     failures: z.number().int().min(0).max(10).optional(),
@@ -854,7 +855,7 @@ export function createTasks(options: {
               'wakeCheck url_change requires a public HTTPS URL without embedded credentials.',
             );
         } else if (request.wakeCheck.kind === 't3_thread') {
-          if (!request.wakeCheck.connectionId)
+          if (!request.wakeCheck.connectionId || !request.wakeCheck.pathId)
             throw failure('wakeCheck t3_thread needs a connected T3 Code account.');
         } else if (
           request.wakeCheck.target.startsWith('/') ||
