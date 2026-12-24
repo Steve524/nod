@@ -83,7 +83,7 @@ vec4 brows(){
   f = vec2(uFace.x + f.x, uFace.y - f.y);
   vec4 e = uEyes[f.x < 0.0 ? 0 : 1];
   float think = abs(uScrunch.x - uScrunch.y) * smoothstep(0.05, 0.4, abs(uEye.x));
-  float raised = uEye.x > 0.0 ? -1.0 : 1.0;
+  float raised = uEye.x > 0.0 ? 1.0 : -1.0;
   bool arched = f.x * raised > 0.0;
   vec2 c = vec2(-raised * f.x - uFace.x, uFace.y - f.y) / uFace.z;
   c.y = (c.y - uThink.x) / (uThink.y / uFaceAt.w);
@@ -103,9 +103,9 @@ vec3 face(){
   float mood = side == 0 ? uMood.x : uMood.y;
   float both = min(uScrunch.x, uScrunch.y);
   float think = abs(uScrunch.x - uScrunch.y) * smoothstep(0.05, 0.4, abs(uEye.x));
-  float raised = uEye.x > 0.0 ? -1.0 : 1.0;
+  float raised = uEye.x > 0.0 ? 1.0 : -1.0;
   float arched = step(0.0, f.x * raised);
-  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both) * (1.0 + think * mix(-0.12, 0.10, arched)) * (1.0 - abs(mood));
+  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both) * (1.0 + think * mix(0.06, -0.22, arched)) * (1.0 - abs(mood));
   open *= 1.0 + (uEyeScale - 1.0) * 0.7;
   float across = (f.x - e.x) / uHalf.x;
   float bow = max(0.0, 1.0 - across * across);
