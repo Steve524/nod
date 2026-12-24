@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Bot } from '../../shared/bots';
 import type {
   ModelConnection,
   ModelProvider,
@@ -154,6 +155,17 @@ export function modelSelection(source: ModelConnection, modelId: string): ModelS
     modelId,
     effort: model ? defaultEffort(model) : 'off',
   };
+}
+
+export function currentModel(data: ModelsResponse | null | undefined, chat?: Bot) {
+  const saved = chat ? chat.model : data?.selection;
+  const source = data?.connections.find((item) => item.id === saved?.connectionId);
+  const model = source?.models.find((item) => item.id === saved?.modelId);
+  const selected =
+    saved && model && !model.efforts.includes(saved.effort)
+      ? { ...saved, effort: defaultEffort(model) }
+      : saved;
+  return { selected, source, model };
 }
 
 export function recommendedModel(source: ModelConnection) {

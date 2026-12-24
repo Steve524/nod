@@ -4,7 +4,7 @@ import type { Bot } from '../../shared/bots';
 import type { ModelChoice, ModelConnection, ModelSelection } from '../../shared/models';
 import { effortNames, modelProviderNames, modelSource } from '../../shared/models';
 import { fastPriceMultiplier } from '../../shared/model-defaults';
-import { modelSelection, recommendedModel, useModels } from '../hooks/use-models';
+import { currentModel, modelSelection, recommendedModel, useModels } from '../hooks/use-models';
 import { analyticsForCurrentSession } from '../lib/analytics';
 import { Check, Zap } from '../ui/common-icons';
 import { Tooltip } from '../ui/tooltip';
@@ -26,7 +26,7 @@ function speedNote(source: ModelConnection, model: ModelChoice) {
 export default function ComposerModelMenu({ chat }: { chat?: Bot }) {
   const models = useModels();
   const { data } = models;
-  const selected = chat ? chat.model : data?.selection;
+  const { selected, source, model } = currentModel(data, chat);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -38,8 +38,6 @@ export default function ComposerModelMenu({ chat }: { chat?: Bot }) {
   const connections = (data?.connections ?? []).filter(
     (item) => item.status === 'connected' && item.models.length,
   );
-  const source = data?.connections.find((item) => item.id === selected?.connectionId);
-  const model = source?.models.find((item) => item.id === selected?.modelId);
   const fast = !!(selected?.fast && model?.fast);
   const busy = models.busy || saving;
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);

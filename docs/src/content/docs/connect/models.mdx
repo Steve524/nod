@@ -84,7 +84,7 @@ If your server adds fast models after you connect it, open the **…** menu besi
 
 Fast mode applies only to replies in chat. Schedules, background work, trust checks and backup models run at standard speed. Switching speed starts a new prompt cache, so the next message can cost more.
 
-Nod uses the thinking levels a gateway lists for each model. If the gateway omits the levels, Nod looks up the model in its built-in list. A gateway can limit which levels you can use. If Nod cannot find evidence of thinking support, it leaves the effort setting out of the request.
+Nod uses the thinking levels a gateway lists for each model. If the gateway omits the levels, Nod looks up the model in its built-in list. For a model that isn't there, Nod uses the levels from the server's Codex model list, if it has one, as CLIProxyAPI does. A gateway can limit which levels you can use. If Nod cannot find evidence of thinking support, it leaves the effort setting out of the request.
 
 Nod can offer new models without a Nod update. When you connect or reload a provider, Nod asks it which models your account can use. If Nod doesn't know one of them, it gets the model's price, limits and thinking levels from [pi.dev's public model catalog](https://pi.dev). The request names only the provider and doesn't include your key or account. If pi.dev is unavailable, Nod offers the models it already knows, including any it loaded earlier.
 
