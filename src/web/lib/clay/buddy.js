@@ -82,8 +82,8 @@ vec4 brows(){
   vec2 f = (vUv - uFaceAt.xy) / uFaceAt.zw * uFace.z;
   f = vec2(uFace.x + f.x, uFace.y - f.y);
   vec4 e = uEyes[f.x < 0.0 ? 0 : 1];
-  float think = abs(uScrunch.x - uScrunch.y);
-  float raised = uScrunch.x > uScrunch.y ? -1.0 : 1.0;
+  float think = abs(uScrunch.x - uScrunch.y) * smoothstep(0.05, 0.4, abs(uEye.x));
+  float raised = uEye.x > 0.0 ? -1.0 : 1.0;
   bool arched = f.x * raised > 0.0;
   vec2 c = vec2(-raised * f.x - uFace.x, uFace.y - f.y) / uFace.z;
   c.y = (c.y - uThink.x) / (uThink.y / uFaceAt.w);
@@ -102,8 +102,8 @@ vec3 face(){
   vec4 e = uEyes[side];
   float mood = side == 0 ? uMood.x : uMood.y;
   float both = min(uScrunch.x, uScrunch.y);
-  float think = abs(uScrunch.x - uScrunch.y);
-  float raised = uScrunch.x > uScrunch.y ? -1.0 : 1.0;
+  float think = abs(uScrunch.x - uScrunch.y) * smoothstep(0.05, 0.4, abs(uEye.x));
+  float raised = uEye.x > 0.0 ? -1.0 : 1.0;
   float arched = step(0.0, f.x * raised);
   float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both) * (1.0 + think * mix(-0.12, 0.10, arched)) * (1.0 - abs(mood));
   open *= 1.0 + (uEyeScale - 1.0) * 0.7;
@@ -131,9 +131,8 @@ vec3 face(){
   if(think > 0.0){
     vec2 c = vec2(-raised * f.x - uFace.x, uFace.y - f.y) / uFace.z;
     c.y = (c.y - uThink.x) / (uThink.y / uFaceAt.w);
-    float eyes = smoothstep(e.w - 36.0, e.w - 20.0, f.y) * (1.0 - smoothstep(e.z + 9.0, e.z + 21.0, f.y));
-    float edge = smoothstep(0.0, 0.04, c.y) * (1.0 - smoothstep(0.97, 1.0, c.y));
-    col = mix(col, region(vec4(uMoodsAt.xy, uFaceAt.z, uThink.y), c).rgb, think * (1.0 - eyes) * edge);
+    float forehead = smoothstep(e.z + 9.0, e.z + 21.0, f.y) * smoothstep(0.0, 0.08, c.y);
+    col = mix(col, region(vec4(uMoodsAt.xy, uFaceAt.z, uThink.y), c).rgb, think * forehead);
   }
 
   float shut = smoothstep(0.36, 0.26, open);
