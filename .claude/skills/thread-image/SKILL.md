@@ -33,25 +33,37 @@ import { join } from 'node:path';
 
 const [toolId, expectedSize, output] = process.argv.slice(2);
 const root = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
-const images = readdirSync(root, { recursive: true })
-  .filter((name) => name.endsWith('.jsonl'))
-  .flatMap((name) => readFileSync(join(root, name), 'utf8').split('\n'))
-  .filter((line) => line.includes(toolId) && line.includes('"tool_result"'))
-  .flatMap((line) => {
-    try {
-      return [JSON.parse(line).message?.content].flat();
-    } catch {
-      return [];
+const sizes = [];
+
+function imagesIn(line) {
+  try {
+    return [JSON.parse(line).message?.content]
+      .flat()
+      .filter((block) => block?.type === 'tool_result' && block.tool_use_id === toolId)
+      .flatMap((block) => block.content)
+      .filter((part) => part?.type === 'image' && part.source?.type === 'base64')
+      .map((part) => Buffer.from(part.source.data, 'base64'));
+  } catch {
+    return [];
+  }
+}
+
+for (const name of readdirSync(root, { recursive: true })) {
+  if (!name.endsWith('.jsonl')) continue;
+  const log = readFileSync(join(root, name));
+  if (!log.includes(toolId)) continue;
+  for (const line of log.toString().split('\n')) {
+    if (!line.includes(toolId)) continue;
+    for (const image of imagesIn(line)) {
+      sizes.push(image.length);
+      if (image.length !== Number(expectedSize)) continue;
+      writeFileSync(output, image, { flag: 'wx' });
+      console.log(image.length, createHash('sha256').update(image).digest('hex'));
+      process.exit();
     }
-  })
-  .filter((block) => block?.type === 'tool_result' && block.tool_use_id === toolId)
-  .flatMap((block) => block.content)
-  .filter((part) => part?.type === 'image' && part.source?.type === 'base64')
-  .map((part) => Buffer.from(part.source.data, 'base64'));
-const image = images.find((bytes) => bytes.length === Number(expectedSize));
-if (!image) throw new Error(`No match. Sizes found: ${images.map((bytes) => bytes.length)}`);
-writeFileSync(output, image, { flag: 'wx' });
-console.log(image.length, createHash('sha256').update(image).digest('hex'));
+  }
+}
+throw new Error(`No match. Sizes found: ${sizes}`);
 ```
 
 ```bash
