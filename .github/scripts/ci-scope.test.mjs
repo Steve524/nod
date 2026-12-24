@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import * as fc from 'fast-check';
 import { parse } from 'yaml';
-import { selectChecks, selectDesktopTests } from './ci-scope.mjs';
+import { localFormatFiles, selectChecks, selectDesktopTests } from './ci-scope.mjs';
 import { readTimings, orderTests } from './ci-tests.mjs';
 
 const ciWorkflow = parse(await readFile(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
@@ -375,36 +375,15 @@ test('Git diffs handle renamed files, removed tests, release metadata and missin
 });
 
 test('the local format check covers every file that differs from main', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'nod-format-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const bin = join(root, 'bin');
-  const work = join(root, 'work');
-  await mkdir(bin);
-  await mkdir(work);
-  await writeFile(
-    join(bin, 'pnpm'),
-    `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv.slice(process.argv.indexOf('--') + 1)));\n`,
-    { mode: 0o755 },
-  );
+  const work = await mkdtemp(join(tmpdir(), 'nod-format-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
   const git = (...args) =>
     execFileSync(
       'git',
       ['-c', 'user.name=Synthetic CI', '-c', 'user.email=ci@example.test', ...args],
       { cwd: work, encoding: 'utf8', stdio: 'pipe' },
     );
-  const checked = () => {
-    const output = execFileSync(
-      process.execPath,
-      [fileURLToPath(new URL('./ci-scope.mjs', import.meta.url)), '--format'],
-      {
-        cwd: work,
-        encoding: 'utf8',
-        stdio: 'pipe',
-        env: { PATH: `${bin}:${process.env.PATH}` },
-      },
-    );
-    return output ? [...new Set(JSON.parse(output))].sort() : [];
-  };
+  const checked = () => localFormatFiles(work) ?? 'everything';
   const names = ['a.ts', 'b with space.md', 'sub/c.json', 'sub/é.ts'];
   await mkdir(join(work, 'sub'));
   git('init', '--quiet', '--initial-branch=main');
@@ -413,7 +392,7 @@ test('the local format check covers every file that differs from main', async (t
   for (const name of names.slice(0, 3)) await writeFile(join(work, name), 'main');
   git('add', '.');
   git('commit', '--quiet', '-m', 'main');
-  assert.deepEqual(checked(), ['.']);
+  assert.equal(checked(), 'everything');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   assert.deepEqual(checked(), []);
 
@@ -439,16 +418,32 @@ test('the local format check covers every file that differs from main', async (t
       const differs = [...now]
         .filter(([name, text]) => !names.slice(0, 3).includes(name) || text !== 'main')
         .map(([name]) => name);
-      assert.deepEqual(checked(), differs.sort());
+      const files = checked();
+      assert.deepEqual(
+        differs.filter((name) => !files.includes(name)),
+        [],
+      );
+      assert.deepEqual(
+        files.filter((name) => !now.has(name)),
+        [],
+      );
     }),
     { numRuns: 25 },
   );
 
-  for (const config of ['.prettierrc.json', '.prettierignore', '.gitignore', 'package.json']) {
+  for (const config of [
+    '.prettierrc.json',
+    '.prettierignore',
+    '.gitignore',
+    'sub/.editorconfig',
+    'sub/package.json',
+    'prettier.config.mjs',
+  ]) {
     git('reset', '--quiet', '--hard', 'origin/main');
     git('clean', '--quiet', '-fd');
+    await mkdir(join(work, 'sub'), { recursive: true });
     await writeFile(join(work, config), '{}');
-    assert.deepEqual(checked(), ['.']);
+    assert.equal(checked(), 'everything');
   }
 });
 

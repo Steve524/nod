@@ -824,7 +824,6 @@ test(
         await pool.query('ALTER TABLE turns ADD COLUMN IF NOT EXISTS task_id uuid');
         const bots = [null, randomUUID()];
         const turn = fc.record({
-          link: fc.constantFrom('message', 'turn'),
           source: fc.constantFrom('user', 'user', 'user', 'schedule'),
           task: fc.constantFrom(false, false, true),
           here: fc.boolean(),
@@ -834,7 +833,8 @@ test(
           role: fc.constantFrom('user', 'user', 'user', 'assistant'),
           hidden: fc.constantFrom(false, false, false, true),
           bot: fc.nat(1),
-          turns: fc.uniqueArray(turn, { maxLength: 3, selector: (item) => JSON.stringify(item) }),
+          own: fc.option(turn),
+          linked: fc.array(turn, { maxLength: 2 }),
         });
         await fc.assert(
           fc.asyncProperty(
@@ -847,40 +847,32 @@ test(
                 'INSERT INTO threads(id,owner_id,archived_at) VALUES($1,$2,NULL),($3,$2,now())',
                 [chat, mine, elsewhere],
               );
-              const saved = messages.map((item) => {
-                let direct = false;
-                const linked = item.turns.filter(
-                  ({ link }) => link === 'message' || (!direct && (direct = true)),
-                );
-                return { ...item, id: randomUUID(), turnId: randomUUID(), turns: linked };
-              });
+              const saved = messages.map(({ own, linked, ...item }) => ({
+                ...item,
+                id: randomUUID(),
+                turnId: own && randomUUID(),
+                turns: own ? [own, ...linked] : linked,
+              }));
               for (const [index, item] of saved.entries()) {
-                for (const { link, source, task, here, mine: own } of item.turns)
+                for (const [position, { source, task, here, mine: own }] of item.turns.entries()) {
+                  const direct = position === 0 && item.turnId;
                   await pool.query(
                     `INSERT INTO turns(id,owner_id,thread_id,session_id,source,message_id,prompt,status,task_id)
                      VALUES($1,$2,$3,$3,$4,$5,'Synthetic','succeeded',$6)`,
                     [
-                      link === 'turn' ? item.turnId : randomUUID(),
+                      direct || randomUUID(),
                       own ? mine : 'someone-else',
                       here ? chat : elsewhere,
                       source,
-                      link === 'message' ? item.id : null,
+                      direct ? null : item.id,
                       task ? randomUUID() : null,
                     ],
                   );
+                }
                 await pool.query(
                   `INSERT INTO messages(id,owner_id,role,text,thread_id,turn_id,bot_id,hidden_at,created_at)
                    VALUES($1,$2,$3,'Synthetic',$4,$5,$6,CASE WHEN $7 THEN now() END,now()+$8*interval '1 second')`,
-                  [
-                    item.id,
-                    mine,
-                    item.role,
-                    chat,
-                    item.turns.some(({ link }) => link === 'turn') ? item.turnId : null,
-                    bots[item.bot],
-                    item.hidden,
-                    index,
-                  ],
+                  [item.id, mine, item.role, chat, item.turnId, bots[item.bot], item.hidden, index],
                 );
               }
               const sameChatAs = saved[anchor];
