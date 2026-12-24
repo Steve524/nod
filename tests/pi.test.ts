@@ -11179,6 +11179,57 @@ test('fast mode reaches only the chosen model and is priced and reserved at its 
   }
 });
 
+test('a custom server’s reported efforts reach the request for models missing from the built-in list', async () => {
+  const credential = { type: 'endpoint' as const, url: 'http://127.0.0.1:1/v1' };
+  const reported = {
+    'fixture-new-model': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+    'fixture-plain': [],
+    'gpt-4.1': ['low', 'medium', 'high', 'xhigh', 'max'],
+  };
+  const definitions = await createPiModelBackend({
+    fetch: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname !== '/v1/models') return new Response(null, { status: 404 });
+      return Response.json(
+        url.searchParams.has('client_version')
+          ? {
+              models: Object.entries(reported).map(([slug, efforts]) => ({
+                slug,
+                supported_reasoning_levels: efforts.map((effort) => ({ effort })),
+              })),
+            }
+          : { data: Object.keys(reported).map((id) => ({ id })) },
+      );
+    },
+  }).catalog('compatible', 'api_key', credential);
+  assert.deepEqual(
+    definitions.map(({ choice }) => choice.efforts),
+    [['low', 'medium', 'high', 'xhigh', 'max'], ['off'], ['off']],
+  );
+  for (const effort of definitions[0]!.choice.efforts) {
+    let body: Record<string, unknown> = {};
+    const { runtime, model } = await createPiModelRuntime({
+      provider: 'compatible',
+      method: 'api_key',
+      definition: definitions[0]!,
+      effort,
+      read: async () => credential,
+    });
+    await runtime.completeSimple(
+      model,
+      { messages: [{ role: 'user', content: 'Synthetic request.', timestamp: 1 }] },
+      {
+        reasoning: effort === 'off' ? undefined : effort,
+        fetch: async (_input, init) => {
+          body = JSON.parse(String(init?.body));
+          return Response.json({ error: { message: 'Synthetic refusal' } }, { status: 400 });
+        },
+      },
+    );
+    assert.equal(body.reasoning_effort, effort);
+  }
+});
+
 test('a custom server offers fast mode only for models it lists with a priority tier', async () => {
   const credential = { type: 'endpoint' as const, url: 'http://127.0.0.1:1/v1' };
   const definitions = await createPiModelBackend({

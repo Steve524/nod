@@ -368,6 +368,18 @@ function fastModelIds(list: unknown) {
   );
 }
 
+function reportedEfforts(list: unknown) {
+  return new Map(
+    entries(
+      list,
+      z.object({
+        slug: z.string(),
+        supported_reasoning_levels: z.array(z.object({ effort: z.string() })).min(1),
+      }),
+    ).map((model) => [model.slug, model.supported_reasoning_levels.map(({ effort }) => effort)]),
+  );
+}
+
 let endpointConnections: Dispatcher1Wrapper | undefined;
 const keyless = 'nod-no-key';
 const ollamaShowSchema = z.object({
@@ -563,9 +575,10 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
     ]);
     const native =
       provider === 'bifrost' ? nativeFormats(version, root, await runtime()) : undefined;
-    const fast = fastModelIds(
-      z.object({ models: z.array(z.unknown()) }).safeParse(codex).data?.models ?? [],
-    );
+    const codexModels =
+      z.object({ models: z.array(z.unknown()) }).safeParse(codex).data?.models ?? [];
+    const fast = fastModelIds(codexModels);
+    const reported = reportedEfforts(codexModels);
     const ollama = z.object({ version: z.string() }).safeParse(version).success;
     const running = ollama ? await serverJson('/api/ps') : undefined;
     const loadedModels = entries(
@@ -606,7 +619,7 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
           const price = bifrostPrice(prices, entry.id);
           const thinkingLevelMap = known?.efforts
             ? effortMap(known.efforts)
-            : gatewayThinking(entry, lookup(entry.id), price);
+            : gatewayThinking(entry, lookup(entry.id) ?? reported.get(entry.id), price);
           const reportedContext =
             known?.contextWindow ??
             entry.context_length ??

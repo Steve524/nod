@@ -2,6 +2,7 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import type { Bot } from '../../shared/bots';
 import { effortNames, type ModelsResponse } from '../../shared/models';
+import { currentModel } from '../hooks/use-models';
 import { usePageData } from '../hooks/use-page-data';
 import { ChevronDown, Plus, Zap } from '../ui/common-icons';
 import { Button, keepFocusInside, PopoverPositioner, PopoverRoot } from '../ui/ui';
@@ -27,9 +28,7 @@ export default function ComposerModel({ chat }: { chat?: Bot }) {
         Connect a model
       </Button>
     );
-  const selected = chat ? chat.model : data.selection;
-  const source = data.connections.find((item) => item.id === selected?.connectionId);
-  const model = source?.models.find((item) => item.id === selected?.modelId);
+  const { selected, source, model } = currentModel(data, chat);
   const effort = selected && model && model.efforts.length > 1 ? effortNames[selected.effort] : '';
   const fast = !!(selected?.fast && model?.fast);
   return (
