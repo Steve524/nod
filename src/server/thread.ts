@@ -233,12 +233,17 @@ function scheduleDelayedWake(threadId: string, startAfter: Date) {
   delayedDrains.set(threadId, timer);
 }
 
-async function burstSettled(turnId: string, sessionId: string, signal: AbortSignal) {
+async function burstSettled(
+  turnId: string,
+  sessionId: string,
+  channel: string,
+  signal: AbortSignal,
+) {
   for (;;) {
     const { rows } = await pool.query<{ wait: number }>(
       `SELECT ($4-EXTRACT(EPOCH FROM clock_timestamp()-max(created_at))*1000)::float8 AS wait FROM turns
-       WHERE owner_id=$1 AND (id=$2 OR (session_id=$3 AND status='queued' AND source='user'))`,
-      [ownerId, turnId, sessionId, burstCoalesceMs],
+       WHERE owner_id=$1 AND (id=$2 OR (session_id=$3 AND channel=$5 AND status='queued' AND source='user'))`,
+      [ownerId, turnId, sessionId, burstCoalesceMs, channel],
     );
     if (rows[0]!.wait <= 0) return;
     await delay(rows[0]!.wait, undefined, { signal });
@@ -3350,7 +3355,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       turn.session_id === (turn.bot_id ?? threadId);
     const followUps = async () => {
       if (!turn.parent_turn_id && !String(turn.source_id ?? '').startsWith('reaction-reply:'))
-        await burstSettled(turnId, turn.session_id, signal);
+        await burstSettled(turnId, turn.session_id, turn.channel, signal);
       const extra = await takeQueuedMessages(turnId, turn.session_id, turn.channel);
       if (!extra.length) return;
       const currentMessageId = extra.at(-1)!.id;
