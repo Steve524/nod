@@ -34,6 +34,7 @@ import {
   checkWorkspaceAttachments,
   uploadAttachments,
   withWorkspaceAttachments,
+  withoutUploadUrls,
 } from './t3-attachments.ts';
 import { redactSecretText } from './redaction.ts';
 import type { AnalyticsEvent, CaptureAnalytics } from './analytics.ts';
@@ -1810,7 +1811,7 @@ export async function createDiscoveredConnections(
               } catch (cause) {
                 throw Object.assign(
                   error(
-                    `The file upload failed, so nothing was sent: ${String(hide(cause instanceof Error ? cause.message : String(cause)))}`,
+                    `The file upload failed, so nothing was sent: ${withoutUploadUrls(String(hide(cause instanceof Error ? cause.message : String(cause))))}`,
                     502,
                   ),
                   { notRun: true },

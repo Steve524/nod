@@ -1578,6 +1578,7 @@ test(
     const uploads: Array<{ bytes: Buffer; type?: string; authorization?: string }> = [];
     const calls: Array<{ name: string; input: Record<string, unknown> }> = [];
     let uploadStatus = 204;
+    let prepareFails = false;
     let relativeUrl = `/api/attachments/upload/${signature}`;
     const server = createServer(async (request, response) => {
       if (request.url?.startsWith('/api/attachments/upload/')) {
@@ -1596,6 +1597,8 @@ test(
       mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
       mcp.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
         calls.push({ name: params.name, input: params.arguments ?? {} });
+        if (prepareFails)
+          return { isError: true, content: [{ type: 'text', text: `Disk full: ${relativeUrl}` }] };
         const result =
           params.name === 't3_attachment_prepare_upload'
             ? { attachmentId: `pending-${calls.length}`, relativeUrl, expiresAt: 1 }
@@ -1755,6 +1758,8 @@ test(
     uploads.length = 0;
     relativeUrl = `//example.test/api/attachments/upload/${signature}`;
     assert.match(await failed(), /no usable upload address/);
+    prepareFails = true;
+    assert.match(await failed(), /nothing was sent.*Disk full/);
     assert.deepEqual(uploads, []);
   },
 );

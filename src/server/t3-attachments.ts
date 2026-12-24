@@ -104,6 +104,9 @@ export function attachmentFile(input: WorkspaceFileReference, bytes: Uint8Array)
   };
 }
 
+export const withoutUploadUrls = (text: string) =>
+  text.replace(/\/api\/attachments\/upload\/[\w.%-]+/g, '[upload link]');
+
 function preparedFrom(result: unknown) {
   const content = (result as { content?: unknown } | null)?.content;
   for (const block of Array.isArray(content) ? content : []) {
