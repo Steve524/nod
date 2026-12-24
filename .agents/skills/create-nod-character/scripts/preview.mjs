@@ -35,8 +35,8 @@ const send = (path, body) => fetch(path, { method: 'POST', body });
 const fail = (error) => send('/end', 'FAILED: ' + (error?.stack ?? error));
 addEventListener('error', (event) => fail(event.error ?? event.message));
 addEventListener('unhandledrejection', (event) => fail(event.reason));
-const report = console.error;
-console.error = (...all) => { send('/log', all.map((one) => one?.stack ?? one).join(' ')); report(...all); };
+let broken;
+console.error = (...all) => { broken ??= all.map((one) => one?.stack ?? one).join(' '); };
 const { start, draw } = await import('/clay/clay.js');
 const { MODELS } = await import('/clay/models.js');
 const { CHARACTERS } = await import('/clay/catalog.js');
@@ -48,14 +48,18 @@ start(gl);
 const sheetOf = (name) => { const c = roles(name); return Float32Array.from([...c.ramp.flatMap(rgb), ...rgb(c.ink), ...BLACK.ramp.flatMap(rgb)]); };
 const cell = document.createElement('canvas').getContext('2d');
 let ready;
-const loaded = new Promise((done) => (ready = done));
 const show = (who, px, pose = {}, look = {}) => {
   const css = look.css ?? px / 2;
   draw(cell, { px, layers: [{ id: who, grow: 1, seen: 1 }], sheet: sheetOf(look.color ?? color), pose: { ...restPose(), ...pose }, opts: { ground: look.ground ?? false }, eyes: css < 44 ? 1.22 : css < 72 ? 1.1 : 1, size: css }, look.dark ?? true, look.flat ?? false, ready);
   return cell.canvas;
 };
-show(id, 100);
-if (!Object.hasOwn(MODELS, id)) await loaded;
+for (const who of [id, against]) {
+  if (Object.hasOwn(MODELS, who)) continue;
+  const loaded = new Promise((done) => (ready = done));
+  show(who, 100);
+  await loaded;
+  if (broken) throw new Error(broken);
+}
 const picture = document.createElement('canvas');
 const g = picture.getContext('2d');
 const save = (name, type) => new Promise((done) => picture.toBlob((blob) => send('/file/' + name, blob).then(done), type, 0.95));
@@ -91,7 +95,7 @@ if (mode === 'sheet') {
 
 if (mode === 'film') {
   const rigs = [id, against].map((who) => [who, Object.assign(new Rig(), { t: 3 })]);
-  const acts = [['idle', 2], ['look', 3], ['thinking', 6], ['working', 2.5], ['asking', 3], ['done', 3], ['stuck', 2.5], ['poke', 1.6]];
+  const acts = [['idle', 2], ['look', 3], ['thinking', 6], ['working', 2.5], ['asking', 3], ['done', 3], ['stuck', 2.5], ['sleeping', 2.5], ['poke', 1.6]];
   picture.width = 1040; picture.height = 560;
   let n = 0;
   for (const [act, seconds] of acts) {

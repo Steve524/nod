@@ -1,4 +1,5 @@
 import json, numpy as np, cv2
+from PIL import Image
 P='../parts/'
 SS=1
 front,openl,closedl=[np.load(f'{n}.npy') for n in ('front','face-open','face-closed')]
@@ -109,7 +110,7 @@ for n in ('fan','trim'):
 ir=rgba('iris.png')
 if ir is None: ir=np.full((64,64,4),(120,140,130,255),np.uint8)
 put('iris',ir)
-cv2.imwrite('atlas.png',atlas)
+Image.fromarray(atlas[...,[2,1,0,3]]).save('buddy.webp',quality=88,alpha_quality=95,method=6,exact=True)
 def uv(p):
     x,y,w,h=reg['face']; return [[(x+(q[0]+CX-fx)/F*w)/AW,(y+(CY-q[1]-fy)/F*h)/AH] for q in p]
 params=dict(skull_back=-560,hair_rx=372,hair_ry=402,hair_rz=440,hair_cz=-288,drape=34,tuck=.10,strand_px=300,tip_line=-305,

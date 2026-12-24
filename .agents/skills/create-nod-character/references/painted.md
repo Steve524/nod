@@ -20,6 +20,8 @@ python prepare.py
 blender -b --factory-startup --python model.py -- face.json .
 ```
 
+`prepare.py` writes `buddy.webp` and `model.py` writes `buddy.bin`. Copy both into `src/web/lib/clay`. The picture keeps the colors under its transparent pixels, because the shader reads the whites of the eyes there.
+
 Copy the scripts to the run folder and change them there. Reuse by shape:
 
 - **Human face:** `landmarks.py` and the head in `model.py` work as they are. Replace the hair and accessories.
