@@ -608,6 +608,7 @@ export async function startNod(
   options: {
     checker?: boolean;
     memory?: boolean;
+    burstMs?: number;
     nodeEnv?: string;
     appOutage?:
       'session' | 'search' | 'search-once' | 'search-failed' | 'search-then-failed' | 'search-down';
@@ -645,6 +646,7 @@ export async function startNod(
         NODE_ENV: options.nodeEnv ?? 'test',
         ...(options.checker ? { NOD_E2E_CHECKER: '1' } : {}),
         ...(options.memory ? { NOD_E2E_MEMORY: '1' } : {}),
+        ...(options.burstMs ? { NOD_BURST_COALESCE_MS: String(options.burstMs) } : {}),
         ...(options.appOutage ? { NOD_E2E_APP_OUTAGE: options.appOutage } : {}),
       },
       stdio: ['ignore', 'pipe', 'pipe'],

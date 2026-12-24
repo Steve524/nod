@@ -1397,3 +1397,53 @@ test(
     });
   },
 );
+
+test(
+  'any quick burst shares one first request without holding the first message, and no message is lost',
+  { skip: !process.env.TEST_DATABASE_URL, timeout: 120_000 },
+  async (t) => {
+    const windowMs = 900;
+    const nod = await startNod({ burstMs: windowMs });
+    t.after(() => nod.close());
+    let seed = Number(process.env.NOD_TEST_SEED ?? 20261223);
+    t.diagnostic(`NOD_TEST_SEED=${seed}`);
+    const random = (below: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * below);
+    };
+    let quickest = Infinity;
+    let joined = 0;
+    for (const [round, longest] of [0, 300, 300, 1_500, 1_500].entries()) {
+      const texts = Array.from({ length: 2 + random(3) }, (_, part) => `round ${round}.${part}.`);
+      for (const [part, text] of texts.entries()) {
+        if (part) await new Promise((done) => setTimeout(done, random(longest)));
+        await nod.send(text);
+      }
+      await nod.settle();
+      const sent = await nod.query<{ turn_id: string; gap: number | null; queued: number }>(
+        `SELECT m.turn_id,
+           (EXTRACT(EPOCH FROM m.created_at-lag(m.created_at) OVER (ORDER BY m.created_at))*1000)::float8 AS gap,
+           (EXTRACT(EPOCH FROM u.started_at-u.created_at)*1000)::float8 AS queued
+         FROM messages m JOIN turns u ON u.id=m.turn_id
+         WHERE m.role='user' AND m.text=ANY($1) ORDER BY m.created_at`,
+        [texts],
+      );
+      const replies = (
+        await nod.query<{ text: string }>(
+          "SELECT text FROM messages WHERE role='assistant' AND turn_id=ANY($1::uuid[])",
+          [sent.map((message) => message.turn_id)],
+        )
+      ).map((reply) => reply.text);
+      quickest = Math.min(quickest, sent[0]!.queued);
+      for (const text of texts)
+        assert.equal(replies.filter((reply) => reply.includes(text)).length, 1, text);
+      if (sent.every(({ gap }) => gap === null || gap < windowMs - 50)) {
+        joined++;
+        assert.deepEqual(replies, [`Answer: ${texts.join('\n')}`]);
+      }
+    }
+    assert.ok(joined > 0);
+    assert.ok(quickest < windowMs, `the first message waited at least ${quickest} ms to start`);
+    assert.deepEqual(await nod.violations(), []);
+  },
+);

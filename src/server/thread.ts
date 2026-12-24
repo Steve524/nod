@@ -38,6 +38,7 @@ import { loopbackHost } from '../shared/loopback.ts';
 import { pendingAnswerChoicesSql } from './answer-choices.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, posix } from 'node:path';
 import { PgBoss } from 'pg-boss';
@@ -230,6 +231,18 @@ function scheduleDelayedWake(threadId: string, startAfter: Date) {
   }, delay);
   timer.unref();
   delayedDrains.set(threadId, timer);
+}
+
+async function burstSettled(turnId: string, sessionId: string, signal: AbortSignal) {
+  for (;;) {
+    const { rows } = await pool.query<{ wait: number }>(
+      `SELECT ($4-EXTRACT(EPOCH FROM clock_timestamp()-max(created_at))*1000)::float8 AS wait FROM turns
+       WHERE owner_id=$1 AND (id=$2 OR (session_id=$3 AND status='queued' AND source='user'))`,
+      [ownerId, turnId, sessionId, burstCoalesceMs],
+    );
+    if (rows[0]!.wait <= 0) return;
+    await delay(rows[0]!.wait, undefined, { signal });
+  }
 }
 
 export type TurnSource = 'user' | 'schedule' | 'event' | 'resume' | 'task';
@@ -1187,18 +1200,9 @@ export async function submitUserMessage(
             ).rows[0])
       : undefined;
     const sessionId = question?.session_id ?? session;
-    const coalesce =
-      live &&
-      burstCoalesceMs > 0 &&
-      !question &&
-      !options.questionAnswer &&
-      !options.approvalAnswer &&
-      sessionId === session &&
-      !String(options.sourceId ?? '').startsWith('reaction-reply:');
-    const startAfter = coalesce ? new Date(Date.now() + burstCoalesceMs) : null;
     await client.query(
-      `INSERT INTO turns(id,owner_id,thread_id,source,source_id,message_id,prompt,channel,session_id,background,parent_turn_id,status,finished_at,withdrawn,start_after,bot_id)
-       VALUES($1,$2,$3,'user',$4,$5,$6,$7,$8,$9,$10,$11,CASE WHEN $11='cancelled' THEN now() END,$11='cancelled',$12,$13)`,
+      `INSERT INTO turns(id,owner_id,thread_id,source,source_id,message_id,prompt,channel,session_id,background,parent_turn_id,status,finished_at,withdrawn,bot_id)
+       VALUES($1,$2,$3,'user',$4,$5,$6,$7,$8,$9,$10,$11,CASE WHEN $11='cancelled' THEN now() END,$11='cancelled',$12)`,
       [
         turnId,
         ownerId,
@@ -1211,7 +1215,6 @@ export async function submitUserMessage(
         question?.background ?? false,
         question?.id ?? null,
         live ? 'queued' : 'cancelled',
-        startAfter,
         taskTarget ? (taskTarget.bot_id ?? botId) : botId,
       ],
     );
@@ -1270,7 +1273,7 @@ export async function submitUserMessage(
         mentions.length ? JSON.stringify(mentions) : null,
       ],
     );
-    if (live) await sendDrain(client, thread.id, startAfter ?? undefined);
+    if (live) await sendDrain(client, thread.id);
     markInserted();
     return { threadId: thread.id, turnId, messageId };
   };
@@ -3147,33 +3150,6 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       burst.push(sourceMessageId);
     }
     let initialPrompt = String(turn.prompt ?? '');
-    if (
-      burstCoalesceMs > 0 &&
-      turn.source === 'user' &&
-      !turn.background &&
-      turn.session_id === (turn.bot_id ?? threadId)
-    ) {
-      const extra = await takeQueuedMessages(turnId, turn.session_id, turn.channel);
-      if (extra.length) {
-        sourceMessageId = extra.at(-1)!.id;
-        ownerMessageIds.push(...extra.map((message) => message.id));
-        burst.push(...extra.map((message) => message.id));
-        const parts = [{ text: initialPrompt, audioCaption: loaded.audioCaption }];
-        for (const message of extra) {
-          const loadedExtra = await loadMessage(message.id);
-          loaded.uploads.push(...loadedExtra.uploads);
-          loaded.inputAttachments.push(...loadedExtra.inputAttachments);
-          loaded.voice ||= loadedExtra.voice;
-          loaded.replyTo ??= loadedExtra.replyTo;
-          parts.push({ text: message.text, audioCaption: loadedExtra.audioCaption });
-        }
-        const join = (lines: string[]) => lines.filter((part) => part.trim()).join('\n');
-        initialPrompt = join(parts.map((part) => part.text));
-        if (parts.some((part) => part.audioCaption !== undefined))
-          loaded.audioCaption = join(parts.map((part) => part.audioCaption ?? part.text));
-        refresh();
-      }
-    }
     let voice = loaded.voice;
     let ownerMessage = turn.source === 'user';
     const stagedFiles = new Map<string, string>();
@@ -3367,6 +3343,43 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
               ).rowCount,
             )));
     if (routeError) throw routeError;
+    const gathersBurst =
+      burstCoalesceMs > 0 &&
+      turn.source === 'user' &&
+      !turn.background &&
+      turn.session_id === (turn.bot_id ?? threadId);
+    const followUps = async () => {
+      if (!turn.parent_turn_id && !String(turn.source_id ?? '').startsWith('reaction-reply:'))
+        await burstSettled(turnId, turn.session_id, signal);
+      const extra = await takeQueuedMessages(turnId, turn.session_id, turn.channel);
+      if (!extra.length) return;
+      const currentMessageId = extra.at(-1)!.id;
+      sourceMessageId = currentMessageId;
+      ownerMessageIds.push(...extra.map((message) => message.id));
+      burst.push(...extra.map((message) => message.id));
+      const parts = [{ text: initialPrompt, audioCaption: loaded.audioCaption }];
+      for (const message of extra) {
+        const loadedExtra = await loadMessage(message.id);
+        attachments.push(
+          ...(await stageUploads(loadedExtra.uploads, loadedExtra.inputAttachments)),
+        );
+        voice ||= loadedExtra.voice;
+        loaded.replyTo ??= loadedExtra.replyTo;
+        parts.push({ text: message.text, audioCaption: loadedExtra.audioCaption });
+      }
+      const join = (lines: string[]) => lines.filter((part) => part.trim()).join('\n');
+      initialPrompt = join(parts.map((part) => part.text));
+      if (parts.some((part) => part.audioCaption !== undefined))
+        loaded.audioCaption = join(parts.map((part) => part.audioCaption ?? part.text));
+      refresh();
+      return {
+        prompt: initialPrompt,
+        currentMessageId,
+        attachments,
+        ...(loaded.audioCaption !== undefined ? { audioCaption: loaded.audioCaption } : {}),
+        replyTo: loaded.replyTo && describe(loaded.replyTo),
+      };
+    };
     const ran = await dependencies.runTurn({
       threadId,
       turnId,
@@ -3553,6 +3566,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
             return res;
           });
         }),
+      ...(gathersBurst ? { followUps } : {}),
       takeMessages:
         turn.background && !taskContext
           ? undefined

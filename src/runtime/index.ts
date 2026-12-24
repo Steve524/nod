@@ -1154,7 +1154,8 @@ export function createAgentRuntime(dependencies: {
         completed = screened = true;
         return { status };
       }
-      if (dependencies.prepareMemory && !overBudget() && !context.spendingLimitReached) {
+      const recall = async () => {
+        if (!dependencies.prepareMemory || overBudget() || context.spendingLimitReached) return;
         context.memoryBrief = await untilAborted(
           dependencies.prepareMemory(
             context,
@@ -1168,7 +1169,8 @@ export function createAgentRuntime(dependencies: {
           throw new Error(
             `This work has used ${checkInUsed()}, past the ${dollars(context.checkIn!.budgetUsd)} check-in. Reply to keep going.`,
           );
-      }
+      };
+      await recall();
       await mkdir(context.workspacePath, { recursive: true, mode: 0o700 });
       const rootWorkspace = dependencies.workspace.open(context);
       let workspace = rootWorkspace;
@@ -1958,6 +1960,11 @@ export function createAgentRuntime(dependencies: {
       });
       session = await opening;
       signal.throwIfAborted();
+      const followUps = await context.followUps?.();
+      if (followUps) {
+        Object.assign(context, followUps);
+        await recall();
+      }
       const resumed = session.resumed;
       const compact = session.compactContext === true;
       const { images, omitted, analysis } = await inline(context.attachments, context.prompt);
