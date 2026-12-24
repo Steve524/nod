@@ -12,9 +12,9 @@ Keep the art, the build folder, renders and videos outside the repository. Commi
 ## Workflow
 
 1. **Concept.** Generate a turnaround (front, side, back) and one finished picture. Get the owner's approval before modelling.
-2. **Parts.** Generate these into `parts/`: `front.png`, `face-open.png` and `face-closed.png` (the bald head on the same canvas as the front, aligned within a few pixels), `hair-strands.png`, and `lace-fan.png`, `lace-trim.png` and `iris.png` with real transparency.
+2. **Parts.** Generate these into `parts/`: `front.png`, `face-open.png`, `face-closed.png` and `face-wink.png` (the bald head on the same canvas as the front, aligned within a few pixels; the wink closes the eye on the left of the picture), `hair-strands.png`, and `lace-fan.png`, `lace-trim.png` and `iris.png` with real transparency.
 3. **Build.** Work in a `build/` folder beside `parts/`, with a Python 3.12 environment holding `mediapipe`, `opencv-python-headless`, `scipy` and `pillow`. Put MediaPipe's `face_landmarker.task` and `canonical_face_model.obj` in `build/mp/`. Then run, from `build/`:
-   - `landmarks.py` reads the 3D face shape from the three face pictures.
+   - `landmarks.py` reads the 3D face shape from the face pictures.
    - `prepare.py` writes `atlas.png` and `face.json`. Its `params` hold the hair, bangs, headband and bow settings.
    - `blender -b --factory-startup --python model.py -- face.json .` writes `buddy.bin` and an editable `nod-buddy.blend`.
 4. **Install.** Copy `buddy.bin` into `src/web/lib/clay/`, and save `atlas.png` there as `buddy.webp` (quality 88, exact transparent pixels).

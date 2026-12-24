@@ -645,6 +645,7 @@ async function loadBuddy(onReady) {
   gl.uniform4fv(u.uFace, model.face);
   gl.uniform4fv(u.uFaceAt, model.faceAt);
   gl.uniform4fv(u.uClosedAt, model.closedAt);
+  gl.uniform4fv(u.uWinkAt, model.winkAt);
   gl.uniform4fv(u.uIrisAt, model.irisAt);
   gl.uniform4fv(u.uEyes, model.eyes);
   gl.uniform2fv(u.uHalf, model.half);

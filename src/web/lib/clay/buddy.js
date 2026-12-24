@@ -17,6 +17,7 @@ uniform int uPass;
 out vec3 vNorm, vShade, vRun;
 out vec2 vUv;
 out vec4 vLook;
+out float vHigh;
 
 vec3 lamp(vec3 p){
   vec3 lx = normalize(cross(vec3(0.0, 1.0, 0.0), uLamp));
@@ -46,6 +47,7 @@ void main(){
   if(run.z < 0.0) run.xy = (1.0 - abs(run.yx)) * vec2(run.x < 0.0 ? -1.0 : 1.0, run.y < 0.0 ? -1.0 : 1.0);
   vRun = uCam * (uRot * normalize(run));
   vUv = aUv;
+  vHigh = aPos.y;
   vLook = vec4(aKind.x, aKind.y / 255.0, aTone, aHang.x);
   float w = 1.0 - p.z * uNear;
   gl_Position = vec4((p.xy - uView.xy) / uView.z, -p.z * 0.5 * w, w);
@@ -56,13 +58,14 @@ precision highp float;
 in vec3 vNorm, vShade, vRun;
 in vec2 vUv;
 in vec4 vLook;
+in float vHigh;
 
 uniform sampler2D uAtlas;
 uniform highp sampler2DShadow uShade;
 uniform vec3 uLamp;
 uniform vec2 uLamp2;
 uniform vec3 uTips[2];
-uniform vec4 uFace, uFaceAt, uClosedAt, uIrisAt, uEyes[2];
+uniform vec4 uFace, uFaceAt, uClosedAt, uWinkAt, uIrisAt, uEyes[2];
 uniform vec2 uHalf;
 uniform vec4 uEye;
 uniform vec2 uMood, uScrunch;
@@ -81,10 +84,12 @@ vec3 face(){
   int side = f.x < 0.0 ? 0 : 1;
   vec4 e = uEyes[side];
   float mood = side == 0 ? uMood.x : uMood.y;
-  float scrunch = side == 0 ? uScrunch.x : uScrunch.y;
   float both = min(uScrunch.x, uScrunch.y);
-  float brow = (side == 0 ? uScrunch.y : uScrunch.x) - both;
-  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both - 0.14 * (scrunch - both)) * (1.0 - abs(mood));
+  float winker = uScrunch.x > uScrunch.y ? 1.0 : -1.0;
+  float wink = abs(uScrunch.x - uScrunch.y) * smoothstep(-0.1, 0.35, -winker * uEye.x);
+  float mine = step(0.0, f.x * winker);
+  vec2 gaze = mix(uEye.xy, vec2(0.0), wink * 0.85);
+  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both) * (1.0 - wink * mine) * (1.0 - abs(mood));
   open *= 1.0 + (uEyeScale - 1.0) * 0.7;
   float across = (f.x - e.x) / uHalf.x;
   float bow = max(0.0, 1.0 - across * across);
@@ -92,12 +97,12 @@ vec3 face(){
   float drop = (1.0 - max(open, 0.12)) * tall * bow;
   float lid = e.z - drop;
   float pull = f.y < lid ? clamp((f.y - e.w) / max(lid - e.w, 0.5), 0.0, 1.0) : 1.0 - smoothstep(lid, e.z + 46.0, f.y);
-  float lift = brow * 11.0 * smoothstep(e.z + 4.0, e.z + 34.0, f.y) * (1.0 - smoothstep(e.z + 62.0, e.z + 105.0, f.y));
+  float lift = wink * (1.0 - mine) * 9.0 * smoothstep(e.z + 4.0, e.z + 34.0, f.y) * (1.0 - smoothstep(e.z + 62.0, e.z + 105.0, f.y));
   vec2 from = vec2(f.x, f.y + drop * pull - lift);
   vec4 skin = region(uFaceAt, vec2(from.x - uFace.x, uFace.y - from.y) / uFace.z);
   vec3 col = skin.rgb;
 
-  vec2 iris = (f - vec2(e.x, e.y) - vec2(uEye.x * 15.0, uEye.y * 8.0)) / uHalf.y;
+  vec2 iris = (f - vec2(e.x, e.y) - gaze * vec2(15.0, 8.0)) / uHalf.y;
   vec4 ring = region(uIrisAt, vec2(iris.x, -iris.y) * 0.5 + 0.5);
   float inside = 1.0 - smoothstep(0.93, 1.03, length(iris));
   float under = mix(0.5, 1.0, smoothstep(0.0, tall * 0.55, lid - f.y));
@@ -115,6 +120,14 @@ vec3 face(){
     c.y = (c.y - uFace.w) / (uClosedAt.w / uFaceAt.w);
     float edge = smoothstep(0.0, 0.08, c.y) * (1.0 - smoothstep(0.92, 1.0, c.y));
     col = mix(col, region(uClosedAt, c).rgb, shut * edge);
+  }
+  if(wink > 0.0){
+    vec2 w = vec2(-winker * f.x, f.y);
+    float live = smoothstep(-6.0, 34.0, w.x) * smoothstep(-138.0, -104.0, w.y);
+    vec2 c = vec2(w.x - uFace.x, uFace.y - w.y) / uFace.z;
+    c.y = (c.y - uFace.w) / (uWinkAt.w / uFaceAt.w);
+    float edge = smoothstep(0.0, 0.05, c.y) * (1.0 - smoothstep(0.97, 1.0, c.y));
+    col = mix(col, region(uWinkAt, c).rgb, smoothstep(0.2, 0.8, wink) * (1.0 - live) * edge);
   }
   return col;
 }
@@ -157,7 +170,7 @@ void main(){
     vec3 run = normalize(vRun);
     float near = dot(normalize(run + n * (0.10 + (grain - 0.5) * 0.30)), h);
     float far = dot(normalize(run + n * (-0.16 + (grain - 0.5) * 0.45)), h);
-    float faces = smoothstep(0.0, 0.7, dot(n, h)) * (0.30 + 0.70 * lit) * deep;
+    float faces = smoothstep(0.0, 0.7, dot(n, h)) * (0.30 + 0.70 * lit) * deep * mix(0.28, 1.0, smoothstep(-0.02, 0.16, vHigh));
     float gloss = pow(max(1.0 - near * near, 0.0), 90.0) * 0.42;
     float glow = pow(max(1.0 - far * far, 0.0), 16.0) * 0.38 * mix(0.35, 1.0, grain);
     col += (mix(vec3(0.62, 0.50, 0.44), uTips[1] * 0.55, vLook.w) * gloss + mix(vec3(0.40, 0.235, 0.165), uTips[1] * 0.7, vLook.w) * glow) * faces;
@@ -224,5 +237,6 @@ export function upload(gl, data, picture) {
     irisAt: n.slice(12, 16),
     eyes: n.slice(16, 24),
     half: n.slice(24, 26),
+    winkAt: n.slice(26, 30),
   };
 }
