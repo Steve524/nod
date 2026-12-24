@@ -217,3 +217,16 @@
   margin: 0 6px;
   background: var(--color-border-secondary);
 }
+@media (pointer: coarse) {
+  :where(.button, .switch) {
+    position: relative;
+  }
+  :is(.button, .switch)::after {
+    position: absolute;
+    inset: -6px -2px;
+    content: '';
+  }
+  .switch::after {
+    inset: -10px -4px;
+  }
+}

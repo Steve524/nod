@@ -22,7 +22,6 @@ import {
   Blocks,
   FileText,
   LoaderCircle,
-  Menu,
   Plus,
   Send,
   Settings,
@@ -33,6 +32,7 @@ import { Tooltip } from '../ui/tooltip';
 import { NodAvatar, BotAvatar } from './bot-avatar';
 import { LiveLine } from './live-line';
 import { sidebarItems } from '../lib/navigation';
+import { SidebarButton } from './page-title';
 import { Button, Dialog, DialogContent, DialogTitle, Loading } from '../ui/ui';
 import { sortSchedules, sortWork, type WorkView } from './bot-work';
 import { RemoveBotDialog } from './remove-bot-dialog';
@@ -527,15 +527,7 @@ export function ChatTop({
   const summary = bot ? bot.job || 'No job yet' : 'Your main assistant';
   return (
     <header className="chat-top">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="chat-menu-button"
-        aria-label="Open sidebar"
-        onClick={() => window.dispatchEvent(new Event('nod:toggle-sidebar'))}
-      >
-        <Menu size={18} aria-hidden="true" />
-      </Button>
+      <SidebarButton />
       <h1 className="chat-pill-wrap">
         <button
           type="button"

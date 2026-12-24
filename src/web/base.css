@@ -109,6 +109,11 @@ a svg {
     font-size: 16px;
   }
 }
+@media (pointer: coarse) {
+  :is(input, textarea, select, [contenteditable='true']):not(.clay-dialog-name-input) {
+    font-size: max(16px, 1em) !important;
+  }
+}
 .input[data-popup-open],
 .input:focus-visible {
   border-color: var(--focus-border);

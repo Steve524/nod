@@ -29,11 +29,11 @@ export function useAppState(accountId?: string) {
   const stateRequestDone = useRef<Promise<void> | null>(null);
   const nextRefresh = useRef<Promise<void> | null>(null);
   const pendingDeltas = useRef(new Map<string, StreamDelta>());
-  const flushFrame = useRef<number | null>(null);
+  const flushTimer = useRef<number | null>(null);
   const flushDeltas = useCallback(() => {
-    if (flushFrame.current !== null) {
-      cancelAnimationFrame(flushFrame.current);
-      flushFrame.current = null;
+    if (flushTimer.current !== null) {
+      window.clearTimeout(flushTimer.current);
+      flushTimer.current = null;
     }
     if (!pendingDeltas.current.size) return;
     const items = [...pendingDeltas.current.values()];
@@ -165,7 +165,7 @@ export function useAppState(accountId?: string) {
         flushDeltas();
         return;
       }
-      if (flushFrame.current === null) flushFrame.current = requestAnimationFrame(flushDeltas);
+      if (flushTimer.current === null) flushTimer.current = window.setTimeout(flushDeltas, 100);
     };
     revision.current = undefined;
     const initialRead = refresh();
@@ -250,9 +250,9 @@ export function useAppState(accountId?: string) {
     return () => {
       active.current = false;
       subscribed = false;
-      if (flushFrame.current !== null) {
-        cancelAnimationFrame(flushFrame.current);
-        flushFrame.current = null;
+      if (flushTimer.current !== null) {
+        window.clearTimeout(flushTimer.current);
+        flushTimer.current = null;
       }
       pendingDeltas.current.clear();
       requestVersion.current++;

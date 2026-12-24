@@ -811,19 +811,22 @@ function Facts({
 }: {
   items: Array<{ label: string; value: string; strong?: boolean; copy?: boolean }>;
 }) {
+  const rows = items.map((item) => ({
+    ...item,
+    stacked:
+      !item.copy &&
+      (item.value.length > 56 ||
+        item.label.length + item.value.length > 72 ||
+        item.value.includes('\n')),
+  }));
   return (
-    <dl className="card-facts">
-      {items.map((item, index) => {
-        const stacked =
-          !item.copy &&
-          (item.value.length > 56 ||
-            item.label.length + item.value.length > 72 ||
-            item.value.includes('\n'));
+    <dl className="card-facts" data-spaced={rows.some((row) => row.stacked) || undefined}>
+      {rows.map((item, index) => {
         return (
           <div
             key={index}
             data-strong={item.strong || undefined}
-            data-stacked={stacked || undefined}
+            data-stacked={item.stacked || undefined}
           >
             <dt>{item.label}</dt>
             <dd className={item.copy ? 'card-fact-copy' : undefined}>

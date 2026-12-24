@@ -829,10 +829,10 @@ a.card-row {
   line-height: 1.5;
   white-space: pre-line;
 }
-.card-facts:has(> [data-stacked]) {
+.card-facts[data-spaced] {
   gap: 10px;
 }
-.card-facts:has(> [data-stacked]) > div + div {
+.card-facts[data-spaced] > div + div {
   padding-top: 10px;
   border-top: 1px solid var(--color-border-secondary);
 }

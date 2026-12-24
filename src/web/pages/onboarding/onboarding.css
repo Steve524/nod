@@ -254,7 +254,7 @@
   gap: 8px;
   width: min(100%, 1200px);
   min-height: var(--ob-navigation-height);
-  padding: 24px 32px;
+  padding: 24px 32px calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   background: linear-gradient(transparent, var(--color-bg-page) 24px);
 }

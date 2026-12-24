@@ -403,7 +403,7 @@
 }
 @media (max-width: 640px) {
   .account-settings-body {
-    padding: 24px 20px 28px;
+    padding: 24px 20px calc(28px + env(safe-area-inset-bottom));
   }
   .settings-category > h2,
   .settings-page-title {

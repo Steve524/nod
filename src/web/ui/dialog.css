@@ -16,10 +16,12 @@ body:has(> .dialog-portal > .dialog-content[data-open]) {
   backdrop-filter: blur(3px);
 }
 .dialog-content {
-  --dialog-viewport-height: calc(100dvh - var(--desktop-titlebar-height, 0px));
+  --dialog-viewport-height: calc(
+    100dvh - var(--desktop-titlebar-height, 0px) - var(--keyboard-height, 0px)
+  );
   position: fixed;
   z-index: 51;
-  top: calc(50% + var(--desktop-titlebar-height, 0px) / 2);
+  top: calc(50% + (var(--desktop-titlebar-height, 0px) - var(--keyboard-height, 0px)) / 2);
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(490px, calc(100vw - 32px));

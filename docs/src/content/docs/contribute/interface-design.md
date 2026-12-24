@@ -126,6 +126,10 @@ Don't show a construction grid. Keep the existing reduced-motion behaviour. The 
 
 The sidebar is 96 px wide when collapsed and 224 px when expanded. Keep its 44 px Nod mark and navigation icons the same size and position through the width transition. Chat message actions and composer controls share 32 px targets and 4 px gaps.
 
+On a phone, each page header has the button that opens the sidebar. An app on the home screen has no browser Back button, so a page without this button has no way out. Buttons and switches get a larger touch area than their visible size on touch screens.
+
+Keep controls clear of the iPhone home bar with `env(safe-area-inset-bottom)`. When the on-screen keyboard opens, `src/web/lib/keyboard.ts` sets `--keyboard-height`. Subtract it from the height of a full-screen surface, so its controls stay above the keyboard.
+
 The sidebar toggle sits at the middle of its divider. Its rounded panel outline has a wider sidebar pane when open and a narrow inset when closed. Keep a 44 × 44 px target around the 32 × 32 px circular face. Reveal it near the edge after 120 ms, wait 300 ms before hiding it, and keep it visible through the sidebar transition. Keyboard focus and touch keep it available; reduced motion removes the animation and delays.
 
 ## Tooltips and shortcuts
@@ -188,6 +192,7 @@ flowchart TD
 - Run `pnpm run check:ui` to verify that every component in `src/web` imports the CSS classes and `@keyframes` it uses along its lazy-load paths and has no conflicting selectors across independent stylesheets.
 - Run `pnpm style-guide`, or open `/style-guide.html` while `pnpm dev` runs, to see the colour tokens and every shared component with its variants and its hover, focus, pressed and disabled states, in light and dark. The style guide lives in `src/web/style-guide` and uses made-up data. Add a component or variant there when you add one to `src/web/ui`. Production builds only include `index.html`, `chat.html` and `access.html`, so the style guide never ships.
 - Check light and dark themes at desktop and phone sizes.
+- For phone layout, open Nod from an iPhone home screen. Check each page with the keyboard open and closed.
 - Open menus and dialogs. Check selected tabs, keyboard focus, disabled controls, long text, tables and errors.
 - Check empty and populated states.
 - Check that you can scroll to the setup buttons in a short desktop window.

@@ -2,10 +2,12 @@ import { initializeTheme } from './lib/theme-state';
 import { initializeFocusVisibility } from './lib/focus';
 import { claimAccess, sessionStore } from './lib/session';
 import { recordFeedbackError } from './lib/feedback-errors';
+import { fitKeyboard } from './lib/keyboard';
 import './lib/fonts';
 
 initializeTheme();
 initializeFocusVisibility();
+fitKeyboard();
 window.addEventListener('error', (event) =>
   recordFeedbackError('error', event.error ?? event.message),
 );

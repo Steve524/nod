@@ -222,7 +222,7 @@ async function start() {
     const button = document.createElement('button');
     button.textContent = 'The workspace could not load. Reload Nod.';
     button.onclick = () => location.reload();
-    document.getElementById('root')!.append(button);
+    document.getElementById('root')!.replaceChildren(button);
   }
 }
 void start();

@@ -1298,7 +1298,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
     if (!eventStreams.size) {
       keepalive = setInterval(() => {
         for (const stream of eventStreams) {
-          if (writable(stream)) stream.write(': keepalive\n\n');
+          if (writable(stream)) stream.write('data: {"type":"keepalive"}\n\n');
         }
       }, 15000);
       keepalive.unref();

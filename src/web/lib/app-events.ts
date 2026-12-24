@@ -2,6 +2,8 @@ import { feedbackClient } from './feedback-client';
 import { recordFeedbackError } from './feedback-errors';
 import { sessionStore } from './session';
 
+const silentAfter = 35_000;
+
 export function subscribeAppEvents(
   accountId: string | undefined,
   handlers: {
@@ -18,6 +20,8 @@ export function subscribeAppEvents(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let delay = 1000;
   let lastSessionRefresh = 0;
+  let lastHeardAt = Date.now();
+  let silence: ReturnType<typeof setTimeout> | undefined;
   function current() {
     const session = sessionStore.getSnapshot();
     return (
@@ -37,6 +41,7 @@ export function subscribeAppEvents(
     delay = Math.min(delay * 2, 30_000);
   }
   function release() {
+    clearTimeout(silence);
     source?.close();
     feedbackClient.sources = feedbackClient.sources.filter((item) => item !== source);
   }
@@ -53,6 +58,7 @@ export function subscribeAppEvents(
     release();
     const events = new EventSource(`/api/events?account=${encodeURIComponent(owner)}`);
     source = events;
+    heard();
     feedbackClient.sources.push(events);
     let opened = false;
     const accepted = () => current() && source === events;
@@ -88,11 +94,23 @@ export function subscribeAppEvents(
     events.onmessage = (event) => {
       if (!accepted()) return;
       feedbackClient.lastEventAt = Date.now();
+      heard();
       handlers.message(event);
     };
   }
+  function heard() {
+    lastHeardAt = Date.now();
+    clearTimeout(silence);
+    silence = setTimeout(restart, silentAfter);
+  }
+  function restart() {
+    release();
+    wake();
+  }
   function onVisibility() {
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible') wake();
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (Date.now() - lastHeardAt >= silentAfter) restart();
+    else wake();
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('online', wake);

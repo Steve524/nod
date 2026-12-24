@@ -1,5 +1,6 @@
 import type { AttachmentKind } from '../../shared/attachment-kind';
 import { textPreviewBytes } from './attachment-kind';
+import { downloadBlob } from './download';
 import { printDocument } from './print';
 
 export type ExportFormat = 'pdf' | 'xlsx' | 'csv';
@@ -53,12 +54,6 @@ export function csvDelimiter(text: string, name: string, mimeType: string) {
 const plainNumber = /^-?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/;
 const printStyle =
   '<style>body{margin:0;font:11pt/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#191919}h1,h2,h3,h4{line-height:1.25;break-after:avoid}h1{font-size:20pt}h2{font-size:15pt}h3{font-size:12pt}pre,code{font:9.5pt/1.45 ui-monospace,Menlo,Consolas,monospace}pre{padding:10pt;border:1px solid #d9d9d9;border-radius:6pt;white-space:pre-wrap;break-inside:avoid}table{width:100%;border-collapse:collapse;font-size:10pt}th,td{padding:5pt 7pt;border:1px solid #d9d9d9;text-align:left;vertical-align:top}tr{break-inside:avoid}blockquote{margin:0;padding-left:12pt;border-left:2pt solid #d9d9d9;color:#555}a{color:inherit}@page{margin:18mm}</style>';
-
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  Object.assign(document.createElement('a'), { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 export async function exportFile(
   url: string,
@@ -115,7 +110,7 @@ export async function exportFile(
         cell.v = Number(cell.v);
         delete cell.w;
       }
-    return save(
+    return downloadBlob(
       new Blob([write(workbook, { type: 'array', bookType: 'xlsx' })], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       }),
@@ -127,6 +122,6 @@ export async function exportFile(
   const workbook = read(data, { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('This spreadsheet has no sheets to convert.');
-  save(new Blob(['﻿', utils.sheet_to_csv(sheet)], { type: 'text/csv' }), `${stem}.csv`);
+  downloadBlob(new Blob(['﻿', utils.sheet_to_csv(sheet)], { type: 'text/csv' }), `${stem}.csv`);
   if (workbook.SheetNames.length > 1) return 'Only the first sheet was converted';
 }

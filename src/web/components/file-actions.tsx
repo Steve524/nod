@@ -13,6 +13,7 @@ import { Button, PopoverPositioner, PopoverRoot } from '../ui/ui';
 import { analyticsForCurrentSession } from '../lib/analytics';
 import { attachmentKind, textPreviewBytes } from '../lib/attachment-kind';
 import { ActionMenu, ActionMenuItem, actionMenuTabTarget } from '../ui/action-menu';
+import { startDownload } from '../lib/download';
 import { exportFile, exportFormats, tabSeparated } from '../lib/convert';
 
 export const AttachTargets = createContext<{
@@ -292,10 +293,7 @@ export function FileActions({
                     close();
                     if (desktopFilesAvailable()) void run('save');
                     else {
-                      const link = document.createElement('a');
-                      link.href = artifact.url;
-                      link.download = item.name;
-                      link.click();
+                      startDownload(artifact.url, item.name);
                       analyticsForCurrentSession()('artifact_action', {
                         kind,
                         location,

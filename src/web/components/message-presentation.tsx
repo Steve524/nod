@@ -504,6 +504,7 @@ function Diagram({ visual }: { visual: Visual<'diagram'> }) {
                   className="diagram-node"
                   style={{ left: point.x - 78, top: point.y - 42 }}
                   aria-pressed={item.id === selected}
+                  data-detail={Boolean(item.detail) || undefined}
                   title={item.label}
                   onClick={() => setSelected(item.id)}
                 >

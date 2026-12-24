@@ -51,7 +51,7 @@ export function SettingsNav({
   useEffect(() => {
     nav.current
       ?.querySelector('[aria-current]')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, [active]);
   return (
     <nav ref={nav} className="settings-nav" aria-label="Settings sections">
