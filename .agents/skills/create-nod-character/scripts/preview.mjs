@@ -53,7 +53,7 @@ const show = (who, px, pose = {}, look = {}) => {
   draw(cell, { px, layers: [{ id: who, grow: 1, seen: 1 }], sheet: sheetOf(look.color ?? color), pose: { ...restPose(), ...pose }, opts: { ground: look.ground ?? false }, eyes: css < 44 ? 1.22 : css < 72 ? 1.1 : 1, size: css }, look.dark ?? true, look.flat ?? false, ready);
   return cell.canvas;
 };
-for (const who of [id, against]) {
+for (const who of new Set([id, against])) {
   if (Object.hasOwn(MODELS, who)) continue;
   const loaded = new Promise((done) => (ready = done));
   show(who, 100);
