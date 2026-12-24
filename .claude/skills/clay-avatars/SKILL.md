@@ -5,6 +5,8 @@ description: Keep Nod's 3D paper avatars light and crash-free while changing the
 
 # Clay avatars
 
+To add a character, or change how one looks or acts, follow `.agents/skills/create-nod-character/SKILL.md` and use this skill for the limits.
+
 The avatars are small 3D characters folded from card and drawn live in WebGL, in one of two finishes: paper (lamp, self-shadow, grain and folds) or flat (one colour per piece). They are still the most expensive thing on screen and the part most likely to crash a weak or unusual GPU. This skill holds the rules learned so far, and a bench to check a change against them.
 
 ## How the renderer works
@@ -12,7 +14,7 @@ The avatars are small 3D characters folded from card and drawn live in WebGL, in
 Code lives in `src/web/lib/clay/`. React wraps it in `src/web/components/clay-avatar.tsx` and `bot-avatar.tsx`.
 
 - **One shared WebGL2 context** (`clay.js`) draws every avatar into a hidden canvas, then copies the result into that avatar's own 2D canvas. Many avatars never mean many contexts.
-- **Characters are meshes.** `models.js` lists each character's parts as points (helpers in `mesh.js`); `fold()` in `clay.js` builds and uploads each one once, and `foldAhead()` builds the rest in idle time. The Nod character is in `mono-folded.js`. The picker list is `catalog.js`; the saved ids, colours and the map from former ids are in `src/shared/clay-avatar.ts`.
+- **Characters are meshes.** `models.js` lists each character's parts as points (helpers in `mesh.js`); `fold()` in `clay.js` builds and uploads each one once, and `foldAhead()` builds the rest in idle time. The Nod character is in `mono-folded.js`. Nod Buddy is the exception: a textured model (`buddy.bin`, `buddy.webp`) with her own shader in `buddy.js`, drawn in the same context, fetched on first use, and without the lamp pass up to 168 canvas pixels. The picker list is `catalog.js`; the saved ids, colours and the map from former ids are in `src/shared/clay-avatar.ts`.
 - **Paper draws twice per frame:** a depth pass from the lamp (512 px, or 128 px for canvases under 120 px, where the softer shadow can't be seen), then the model with grain, fold lines and self-shadow. Large avatars (from 110 px) also get wrinkles from a texture made on first use. **Flat** skips the lamp pass and the ground shadow. The finish is one choice per device (`finish.js`).
 - **Arrivals build face by face** (`mesh.rise`), only where asked (`arrive`), and changing character in the picker builds the new one the same way.
 - **One frame loop for all avatars** (`ticker` in `rig.js`), capped near 30 frames a second by `MIN_FRAME_MS`. It stops when the tab is hidden. An avatar off screen leaves the loop (`IntersectionObserver` in `avatar.js`). A frame whose pose didn't change is skipped (`samePose`).

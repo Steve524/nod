@@ -319,6 +319,7 @@ let gl = null;
 let glCanvas = null;
 let prog = null, shadowProg = null;
 let uni = {}, shadowUni = {};
+let folder;
 let lamps = [];
 const within = (v) => Math.max(0, Math.min(1, v));
 const BLACK = Float32Array.from(BLACK_CARD.ramp.flatMap(rgb));
@@ -327,6 +328,7 @@ const LAMPS = [
   { size: 128, step: 0.9, bias: 0.01 },
 ];
 const SMALL = 120;
+const BUDDY_SMALL = 168;
 
 const style = {
   light: {
@@ -510,6 +512,7 @@ export function start(context) {
   glCanvas = gl.canvas;
   const pending = [link(VERT, FRAG), link(SHADOW_VERT, SHADOW_FRAG)];
   [prog, uni] = linked(pending[0]);
+  folder = { p: prog, u: uni };
   [shadowProg, shadowUni] = linked(pending[1]);
   grain();
   gl.activeTexture(gl.TEXTURE1);
@@ -620,11 +623,78 @@ function rising(model, t) {
   return vao;
 }
 
+export const BUDDY = 'buddy';
+let buddy = null;
+let fetching = null;
+let buddyFailed = false;
+
+async function loadBuddy(onReady) {
+  const [{ VERT: vert, FRAG: frag, upload: place }, data, picture] = await Promise.all([
+    import('./buddy.js'),
+    ...[new URL('./buddy.bin', import.meta.url), new URL('./buddy.webp', import.meta.url)].map(async (url, i) => {
+      const answer = await fetch(url);
+      if (!answer.ok) throw new Error(`Nod Buddy asset failed to load: ${answer.status}`);
+      return i ? createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none' }) : answer.arrayBuffer();
+    }),
+  ]);
+  const [p, u] = linked(link(vert, frag));
+  const model = place(gl, data, picture);
+  gl.useProgram(p);
+  gl.uniform1i(u.uShade, 1);
+  gl.uniform1i(u.uAtlas, 3);
+  gl.uniform4fv(u.uFace, model.face);
+  gl.uniform4fv(u.uFaceAt, model.faceAt);
+  gl.uniform4fv(u.uClosedAt, model.closedAt);
+  gl.uniform4fv(u.uMoodsAt, model.moodsAt);
+  gl.uniform2fv(u.uThink, model.think);
+  gl.uniform4fv(u.uIrisAt, model.irisAt);
+  gl.uniform4fv(u.uEyes, model.eyes);
+  gl.uniform2fv(u.uHalf, model.half);
+  buddy = { p, u, ...model };
+  onReady();
+}
+
+function drawBuddy(pass, view, open, shaded, thinking) {
+  if (pass && !shaded) return;
+  const { p, u, vao, solid, indices, front } = buddy;
+  gl.useProgram(p);
+  gl.uniform1i(u.uPass, pass);
+  gl.uniform1f(u.uFlat, shaded ? 0 : 1);
+  gl.uniform3f(u.uView, view[0], view[1], view[2] * 0.92);
+  gl.uniform1f(u.uGrow, open * open * (3 - 2 * open));
+  gl.uniform1f(u.uFade, 1);
+  gl.bindVertexArray(vao);
+  gl.drawElements(gl.TRIANGLES, solid, gl.UNSIGNED_SHORT, 0);
+  if (pass) return;
+  gl.enable(gl.BLEND);
+  gl.depthMask(false);
+  if (thinking) {
+    gl.uniform1f(u.uBrows, 1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawElements(gl.TRIANGLES, front, gl.UNSIGNED_SHORT, (solid - front) * 2);
+    gl.enable(gl.DEPTH_TEST);
+    gl.uniform1f(u.uBrows, 0);
+  }
+  gl.drawElements(gl.TRIANGLES, indices - solid, gl.UNSIGNED_SHORT, solid * 2);
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+}
+
 const FRAME = [0, 0.02, 0.74];
 const FRAME_GROUND = [0, -0.02, 0.80];
-export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark, flat) {
+export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark, flat, onReady) {
   if (ctx.canvas.width !== px || ctx.canvas.height !== px) ctx.canvas.width = ctx.canvas.height = px;
   for (const layer of layers) {
+    if (layer.id === BUDDY && buddyFailed) layer.id = 'drop';
+    if (layer.id === BUDDY) {
+      fetching ??= loadBuddy(onReady).catch((error) => {
+        console.error(error);
+        buddyFailed = true;
+        onReady();
+      });
+      layer.model = { shadow: [0, 0.4], lift: 0 };
+      continue;
+    }
     const id = Object.hasOwn(MODELS, layer.id) ? layer.id : 'drop';
     layer.model = fold(id, (dark && MODELS[id].dark) || MODELS[id]);
   }
@@ -655,53 +725,59 @@ export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark
     gl.enable(gl.DEPTH_TEST);
   }
 
-  gl.useProgram(prog);
-  gl.uniform1f(uni.uFlat, flat ? 1 : 0);
-  gl.uniform3fv(uni.uView, view);
-  const tilt = (camera.tilt * Math.PI) / 180;
-  gl.uniformMatrix3fv(uni.uCam, false, [1, 0, 0, 0, Math.cos(tilt), Math.sin(tilt), 0, -Math.sin(tilt), Math.cos(tilt)]);
-  gl.uniform1f(uni.uNear, camera.perspective);
-  const far = Math.hypot(light.side, light.height, 0.52);
-  gl.uniform3f(uni.uLamp, light.side / far, light.height / far, 0.52 / far);
-  gl.uniform4f(uni.uLight, light.lamp, light.room, light.sky, light.fill);
-  gl.uniform4f(uni.uTone, light.shadows, light.creases, paper.contrast, paper.saturation);
-  gl.uniform4f(uni.uPaper, paper.variation, paper.drift, paper.grain, Math.max(0.05, paper.grainSize));
-  gl.uniform4f(uni.uFolds, folds.foldLines, folds.seams, folds.valleys, folds.edgeLift);
-  gl.uniform2f(uni.uDrawn, folds.lineWidth, eye.shadow);
-  gl.uniform4f(uni.uWrinkle, Math.max(0.05, wrinkle.size), wrinkle.amount * shows, wrinkle.crumple * shows, wrinkle.crimp * shows);
-  gl.uniform1f(uni.uCrimp, Math.max(0.002, wrinkle.crimpReach));
-  gl.uniform3fv(uni.uRamp, sheet.subarray(0, 12));
-  gl.uniform3fv(uni.uInk, sheet.subarray(12, 15));
-
-  const follow = p.follow ?? 1;
-  const pitch = p.nod * 0.4 + p.eyeY * 0.16 * follow;
-  const yaw = p.eyeX * 0.32 * follow + ((p.turn ?? 0) * Math.PI) / 180;
-  const roll = (-p.tilt * Math.PI) / 180;
-  const cx = Math.cos(pitch), sx = Math.sin(pitch);
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const cz = Math.cos(roll), sz = Math.sin(roll);
-  gl.uniformMatrix3fv(uni.uRot, false, [
-    cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy,
-    -sz * cx, cz * cx, sx,
-    cz * sy + sz * sx * cy, sz * sy - cz * sx * cy, cx * cy,
-  ]);
-  const sq = p.squash;
-  gl.uniform2f(uni.uOffset, p.shake * unit, p.bob * unit - p.nod * 0.012);
-  gl.uniform2f(uni.uScale, (1 - 0.007 * p.breath) * (1 + 0.08 * sq), (1 + 0.014 * p.breath) * (1 - 0.1 * sq));
-  gl.uniform4f(uni.uEye, p.eyeX, -p.eyeY, p.openL, p.openR);
-  gl.uniform2f(uni.uMood, p.moodL ?? p.mood, p.moodR ?? p.mood);
-  gl.uniform2f(uni.uScrunch, p.scrunchL ?? 0, p.scrunchR ?? 0);
-  gl.uniform1f(uni.uEyeScale, p.eyeScale * eyes * eye.size);
-  const RAD = Math.PI / 180;
-  gl.uniform2f(uni.uSway, p.swing * RAD, Math.max(-0.3, Math.min(0.3, 1.1 * p.lift * RAD)));
-  gl.uniform1f(uni.uFloor, FLOOR);
-  gl.uniform1f(uni.uPivot, -0.22);
-  const vaos = layers.map(({ model, fold }) => (fold !== undefined && fold < 1 ? rising(model, fold) : model.vao));
-
   const lamp = lamps[px < SMALL ? 1 : 0];
-  gl.uniform2f(uni.uLamp2, lamp.step / lamp.size, lamp.bias);
+  const aim = (program, uni) => {
+    gl.useProgram(program);
+    gl.uniform1f(uni.uFlat, flat ? 1 : 0);
+    gl.uniform3fv(uni.uView, view);
+    const tilt = (camera.tilt * Math.PI) / 180;
+    gl.uniformMatrix3fv(uni.uCam, false, [1, 0, 0, 0, Math.cos(tilt), Math.sin(tilt), 0, -Math.sin(tilt), Math.cos(tilt)]);
+    gl.uniform1f(uni.uNear, camera.perspective);
+    const far = Math.hypot(light.side, light.height, 0.52);
+    gl.uniform3f(uni.uLamp, light.side / far, light.height / far, 0.52 / far);
+    gl.uniform4f(uni.uLight, light.lamp, light.room, light.sky, light.fill);
+    gl.uniform4f(uni.uTone, light.shadows, light.creases, paper.contrast, paper.saturation);
+    gl.uniform4f(uni.uPaper, paper.variation, paper.drift, paper.grain, Math.max(0.05, paper.grainSize));
+    gl.uniform4f(uni.uFolds, folds.foldLines, folds.seams, folds.valleys, folds.edgeLift);
+    gl.uniform2f(uni.uDrawn, folds.lineWidth, eye.shadow);
+    gl.uniform4f(uni.uWrinkle, Math.max(0.05, wrinkle.size), wrinkle.amount * shows, wrinkle.crumple * shows, wrinkle.crimp * shows);
+    gl.uniform1f(uni.uCrimp, Math.max(0.002, wrinkle.crimpReach));
+    gl.uniform3fv(uni.uRamp, sheet.subarray(0, 12));
+    gl.uniform3fv(uni.uInk, sheet.subarray(12, 15));
+
+    const follow = p.follow ?? 1;
+    const pitch = p.nod * 0.4 + p.eyeY * 0.16 * follow;
+    const yaw = p.eyeX * 0.32 * follow + ((p.turn ?? 0) * Math.PI) / 180;
+    const roll = (-p.tilt * Math.PI) / 180;
+    const cx = Math.cos(pitch), sx = Math.sin(pitch);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cz = Math.cos(roll), sz = Math.sin(roll);
+    gl.uniformMatrix3fv(uni.uRot, false, [
+      cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy,
+      -sz * cx, cz * cx, sx,
+      cz * sy + sz * sx * cy, sz * sy - cz * sx * cy, cx * cy,
+    ]);
+    const sq = p.squash;
+    gl.uniform2f(uni.uOffset, p.shake * unit, p.bob * unit - p.nod * 0.012);
+    gl.uniform2f(uni.uScale, (1 - 0.007 * p.breath) * (1 + 0.08 * sq), (1 + 0.014 * p.breath) * (1 - 0.1 * sq));
+    gl.uniform4f(uni.uEye, p.eyeX, -p.eyeY, p.openL, p.openR);
+    gl.uniform2f(uni.uMood, p.moodL ?? p.mood, p.moodR ?? p.mood);
+    gl.uniform2f(uni.uScrunch, p.scrunchL ?? 0, p.scrunchR ?? 0);
+    gl.uniform1f(uni.uEyeScale, p.eyeScale * eyes * eye.size);
+    const RAD = Math.PI / 180;
+    gl.uniform2f(uni.uSway, p.swing * RAD, Math.max(-0.3, Math.min(0.3, 1.1 * p.lift * RAD)));
+    gl.uniform1f(uni.uFloor, FLOOR);
+    gl.uniform1f(uni.uPivot, -0.22);
+    gl.uniform2f(uni.uLamp2, lamp.step / lamp.size, lamp.bias);
+    gl.uniform3fv(uni.uTips, sheet.subarray(3, 9));
+  };
+
+  const shown = layers.filter((layer) => layer.id !== BUDDY || buddy);
+  const programs = new Set(shown.map((layer) => (layer.id === BUDDY ? buddy : folder)));
+  for (const { p: program, u } of programs) aim(program, u);
+  const vaos = shown.map(({ id, model, fold }) => (id === BUDDY ? buddy.vao : fold !== undefined && fold < 1 ? rising(model, fold) : model.vao));
+
   for (const pass of flat ? [0] : [1, 0]) {
-    gl.uniform1i(uni.uPass, pass);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, pass ? null : lamp.depth);
     gl.activeTexture(gl.TEXTURE0);
@@ -713,9 +789,15 @@ export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, px, px);
     }
-    for (const [i, { model, grow, seen = 1, fade = 1 }] of layers.entries()) {
+    for (const [i, { id, model, grow, fold: open = 1, seen = 1, fade = 1 }] of shown.entries()) {
       if (grow <= 0 || fade <= 0) continue;
       if (pass && fade < 1) continue;
+      if (id === BUDDY) {
+        drawBuddy(pass, view, open, !flat && px > BUDDY_SMALL, Math.abs((p.scrunchL ?? 0) - (p.scrunchR ?? 0)) > 0.01);
+        continue;
+      }
+      gl.useProgram(prog);
+      gl.uniform1i(uni.uPass, pass);
       if (fade < 1) gl.enable(gl.BLEND);
       gl.uniform1f(uni.uFade, fade);
       gl.uniform3f(uni.uView, view[0], view[1] - (opts.ground ? 0 : model.lift), view[2]);

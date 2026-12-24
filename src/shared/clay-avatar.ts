@@ -1,4 +1,4 @@
-export const clayCharacters = [
+const foldedCharacters = [
   'drop',
   'ball',
   'ghost',
@@ -15,6 +15,8 @@ export const clayCharacters = [
   'penguin',
   'duck',
 ] as const;
+
+export const clayCharacters = ['buddy', ...foldedCharacters] as const;
 
 export const clayColors = [
   'pink',
@@ -37,6 +39,7 @@ export interface ClayAvatarConfig {
 
 export const defaultNodClayAvatar: ClayAvatarConfig = { character: 'nod', color: 'pink' };
 export const defaultBotClayAvatar: ClayAvatarConfig = { character: 'ball', color: 'pink' };
+const buddyClayAvatar: ClayAvatarConfig = { character: 'buddy', color: 'pink' };
 
 const formerLookalikes: Record<string, ClayCharacter> = {
   sphere: 'ball',
@@ -91,11 +94,12 @@ function formerCharacter(saved: string, value: string): ClayCharacter | null {
   if (!formerCharacters.has(saved)) return null;
   let hash = 2166136261;
   for (let i = 0; i < value.length; i += 1) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
-  return clayCharacters[(hash >>> 0) % clayCharacters.length]!;
+  return foldedCharacters[(hash >>> 0) % foldedCharacters.length]!;
 }
 
 const characterSet = new Set<string>(clayCharacters);
 const colorSet = new Set<string>(clayColors);
+const formerBuddy = 'nod-buddy';
 const formerAccessory = /^[hfb]=[a-z]+$/;
 
 export function formatClayAvatar(config: ClayAvatarConfig): string {
@@ -103,6 +107,7 @@ export function formatClayAvatar(config: ClayAvatarConfig): string {
 }
 
 export function parseClayAvatar(value: string): ClayAvatarConfig | null {
+  if (value === formerBuddy) return buddyClayAvatar;
   if (!value.startsWith('clay:')) return null;
   const [, saved, color, ...rest] = value.split(':');
   if (!saved || !color || !colorSet.has(color) || rest.length > 3) return null;
