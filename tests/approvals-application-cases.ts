@@ -1,4 +1,5 @@
 import { actionTarget, approvalTitle } from '../src/server/action-presentation.ts';
+import { sentDetails } from '../src/shared/sources.ts';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
@@ -1864,7 +1865,11 @@ export const approvalCases = inParts(
             assert.equal(card.status, 'pending');
             assert.equal(card.details.reason, 'unsourced');
             assert.deepEqual(card.details.unsourced, [invented]);
-            assert.ok((await confirmationFor(card)).includes(invented));
+            const shown = sentDetails([await confirmationFor(card)]).map(({ text }) => text);
+            assert.deepEqual(
+              shown.filter((text) => text.startsWith('http')),
+              [invented],
+            );
             repeatAfterConfirm = send(`The plan: ${invented}`);
             const accepted = await request('POST', '/api/messages', {
               text: 'Yes',

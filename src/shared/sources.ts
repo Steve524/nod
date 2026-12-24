@@ -58,8 +58,8 @@ function decoded(text: string) {
     .replace(/\\u([0-9a-f]{4})/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
     .replace(/\\+([/"])/g, '$1')
     .replace(/\\+[nrt]/g, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&nbsp;/gi, ' ');
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&');
 }
 
 const hostLowered = (address: string) => address.replace(/^[^/?]*/, (host) => host.toLowerCase());
@@ -105,7 +105,7 @@ export function sentDetails(texts: string[]): SentDetail[] {
     if (detail && !found.has(detail.key)) found.set(detail.key, detail);
   };
   for (const original of texts) {
-    const text = original.replace(/&amp;/gi, '&').replace(/&nbsp;/gi, '\u00a0');
+    const text = original.replace(/&nbsp;/gi, '\u00a0').replace(/&amp;/gi, '&');
     for (const [raw] of text.matchAll(linkPattern)) add(link(raw));
     const rest = text.replace(linkPattern, ' ');
     for (const [raw] of rest.matchAll(emailPattern))
