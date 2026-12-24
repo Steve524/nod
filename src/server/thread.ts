@@ -3377,6 +3377,14 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
         attachments: await stageUploads(loaded.uploads, loaded.inputAttachments),
         ...(loaded.audioCaption !== undefined ? { audioCaption: loaded.audioCaption } : {}),
         replyTo: loaded.replyTo && describe(loaded.replyTo),
+        conversationLanguage: await loadConversationLanguage(
+          pool,
+          ownerId,
+          threadId,
+          undefined,
+          undefined,
+          turn.bot_id ?? null,
+        ),
       };
     };
     const ran = await dependencies.runTurn({

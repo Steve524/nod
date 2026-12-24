@@ -294,7 +294,12 @@ export interface RuntimeContext {
   followUps?(): Promise<
     | Pick<
         RuntimeContext,
-        'prompt' | 'currentMessageId' | 'attachments' | 'audioCaption' | 'replyTo'
+        | 'prompt'
+        | 'currentMessageId'
+        | 'attachments'
+        | 'audioCaption'
+        | 'replyTo'
+        | 'conversationLanguage'
       >
     | undefined
   >;
