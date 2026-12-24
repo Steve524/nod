@@ -437,6 +437,7 @@ test('the local format check covers every file that differs from main', async (t
     '.gitignore',
     'sub/.editorconfig',
     'sub/package.json',
+    'package.yaml',
     'prettier.config.mjs',
   ]) {
     git('reset', '--quiet', '--hard', 'origin/main');

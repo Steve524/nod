@@ -221,7 +221,7 @@ export function selectChecks(paths, event = 'workflow_dispatch') {
 
 function selectFormatFiles(paths, exists) {
   const formatsEverything =
-    /(^|\/)(\.prettier[^/]*|prettier\.config\.[^/]+|\.editorconfig|\.gitignore|package\.json)$|^pnpm-lock\.yaml$/;
+    /(^|\/)(\.prettier[^/]*|prettier\.config\.[^/]+|\.editorconfig|\.gitignore|package\.(json|yaml))$|^pnpm-lock\.yaml$/;
   return paths === null || paths.some((path) => formatsEverything.test(path))
     ? null
     : paths.filter(exists);
@@ -265,9 +265,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       execFileSync(
         process.execPath,
         [
-          fileURLToPath(
-            new URL('./bin/prettier.cjs', import.meta.resolve('prettier/package.json')),
-          ),
+          fileURLToPath(import.meta.resolve('prettier/bin/prettier.cjs')),
           '--check',
           '--ignore-unknown',
           '--',
