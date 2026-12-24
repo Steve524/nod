@@ -65,17 +65,34 @@ uniform highp sampler2DShadow uShade;
 uniform vec3 uLamp;
 uniform vec2 uLamp2;
 uniform vec3 uTips[2];
-uniform vec4 uFace, uFaceAt, uClosedAt, uWinkAt, uIrisAt, uEyes[2];
+uniform vec4 uFace, uFaceAt, uClosedAt, uMoodsAt, uIrisAt, uEyes[2];
 uniform vec2 uHalf;
 uniform vec4 uEye;
-uniform vec2 uMood, uScrunch;
-uniform float uEyeScale, uFlat, uFade;
+uniform vec2 uMood, uScrunch, uThink;
+uniform float uEyeScale, uFlat, uFade, uBrows;
 out vec4 outColor;
 
 const vec3 RIM = normalize(vec3(-0.85, 0.35, -0.25));
 
 vec4 region(vec4 at, vec2 p){
   return texture(uAtlas, at.xy + clamp(p, 0.004, 0.996) * at.zw);
+}
+
+vec4 brows(){
+  vec2 f = (vUv - uFaceAt.xy) / uFaceAt.zw * uFace.z;
+  f = vec2(uFace.x + f.x, uFace.y - f.y);
+  vec4 e = uEyes[f.x < 0.0 ? 0 : 1];
+  float think = abs(uScrunch.x - uScrunch.y);
+  float raised = uScrunch.x > uScrunch.y ? -1.0 : 1.0;
+  bool arched = f.x * raised > 0.0;
+  vec2 c = vec2(-raised * f.x - uFace.x, uFace.y - f.y) / uFace.z;
+  c.y = (c.y - uThink.x) / (uThink.y / uFaceAt.w);
+  vec3 col = region(vec4(uMoodsAt.xy, uFaceAt.z, uThink.y), c).rgb;
+  float middle = arched ? 44.0 : 6.0;
+  float area = 1.0 - smoothstep(0.80, 1.0, abs(abs(f.x) - 148.0) / 118.0);
+  area *= 1.0 - smoothstep(26.0, 34.0, abs(f.y - middle));
+  float hair = smoothstep(0.60, 0.44, dot(col, vec3(0.3, 0.5, 0.2)));
+  return vec4(col * 0.42, think * area * hair * 0.88);
 }
 
 vec3 face(){
@@ -85,11 +102,10 @@ vec3 face(){
   vec4 e = uEyes[side];
   float mood = side == 0 ? uMood.x : uMood.y;
   float both = min(uScrunch.x, uScrunch.y);
-  float winker = uScrunch.x > uScrunch.y ? 1.0 : -1.0;
-  float wink = abs(uScrunch.x - uScrunch.y) * smoothstep(-0.1, 0.35, -winker * uEye.x);
-  float mine = step(0.0, f.x * winker);
-  vec2 gaze = mix(uEye.xy, vec2(0.0), wink * 0.85);
-  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both) * (1.0 - wink * mine) * (1.0 - abs(mood));
+  float think = abs(uScrunch.x - uScrunch.y);
+  float raised = uScrunch.x > uScrunch.y ? -1.0 : 1.0;
+  float arched = step(0.0, f.x * raised);
+  float open = (side == 0 ? uEye.z : uEye.w) * (1.0 - 0.5 * both) * (1.0 + think * mix(-0.12, 0.10, arched)) * (1.0 - abs(mood));
   open *= 1.0 + (uEyeScale - 1.0) * 0.7;
   float across = (f.x - e.x) / uHalf.x;
   float bow = max(0.0, 1.0 - across * across);
@@ -97,12 +113,11 @@ vec3 face(){
   float drop = (1.0 - max(open, 0.12)) * tall * bow;
   float lid = e.z - drop;
   float pull = f.y < lid ? clamp((f.y - e.w) / max(lid - e.w, 0.5), 0.0, 1.0) : 1.0 - smoothstep(lid, e.z + 46.0, f.y);
-  float lift = wink * (1.0 - mine) * 9.0 * smoothstep(e.z + 4.0, e.z + 34.0, f.y) * (1.0 - smoothstep(e.z + 62.0, e.z + 105.0, f.y));
-  vec2 from = vec2(f.x, f.y + drop * pull - lift);
+  vec2 from = vec2(f.x, f.y + drop * pull);
   vec4 skin = region(uFaceAt, vec2(from.x - uFace.x, uFace.y - from.y) / uFace.z);
   vec3 col = skin.rgb;
 
-  vec2 iris = (f - vec2(e.x, e.y) - gaze * vec2(15.0, 8.0)) / uHalf.y;
+  vec2 iris = (f - vec2(e.x, e.y) - uEye.xy * vec2(15.0, 8.0)) / uHalf.y;
   vec4 ring = region(uIrisAt, vec2(iris.x, -iris.y) * 0.5 + 0.5);
   float inside = 1.0 - smoothstep(0.93, 1.03, length(iris));
   float under = mix(0.5, 1.0, smoothstep(0.0, tall * 0.55, lid - f.y));
@@ -113,27 +128,37 @@ vec3 face(){
   ball += spark * 0.9 * inside;
   col = mix(col, ball, 1.0 - skin.a);
 
-  float shut = smoothstep(0.34, 0.1, open);
+  if(think > 0.0){
+    vec2 c = vec2(-raised * f.x - uFace.x, uFace.y - f.y) / uFace.z;
+    c.y = (c.y - uThink.x) / (uThink.y / uFaceAt.w);
+    float eyes = smoothstep(e.w - 36.0, e.w - 20.0, f.y) * (1.0 - smoothstep(e.z + 9.0, e.z + 21.0, f.y));
+    float edge = smoothstep(0.0, 0.04, c.y) * (1.0 - smoothstep(0.97, 1.0, c.y));
+    col = mix(col, region(vec4(uMoodsAt.xy, uFaceAt.z, uThink.y), c).rgb, think * (1.0 - eyes) * edge);
+  }
+
+  float shut = smoothstep(0.36, 0.26, open);
   if(shut > 0.0){
-    float arc = max(mood, 0.0) * 15.0 * bow * smoothstep(e.w - 30.0, e.w, f.y) * (1.0 - smoothstep(e.z, e.z + 40.0, f.y));
-    vec2 c = vec2(f.x - uFace.x, uFace.y - (f.y - arc)) / uFace.z;
+    vec2 c = vec2(f.x - uFace.x, uFace.y - f.y) / uFace.z;
     c.y = (c.y - uFace.w) / (uClosedAt.w / uFaceAt.w);
     float edge = smoothstep(0.0, 0.08, c.y) * (1.0 - smoothstep(0.92, 1.0, c.y));
-    col = mix(col, region(uClosedAt, c).rgb, shut * edge);
-  }
-  if(wink > 0.0){
-    vec2 w = vec2(-winker * f.x, f.y);
-    float live = smoothstep(-6.0, 34.0, w.x) * smoothstep(-138.0, -104.0, w.y);
-    vec2 c = vec2(w.x - uFace.x, uFace.y - w.y) / uFace.z;
-    c.y = (c.y - uFace.w) / (uWinkAt.w / uFaceAt.w);
-    float edge = smoothstep(0.0, 0.05, c.y) * (1.0 - smoothstep(0.97, 1.0, c.y));
-    col = mix(col, region(uWinkAt, c).rgb, smoothstep(0.2, 0.8, wink) * (1.0 - live) * edge);
+    vec3 lids = region(uClosedAt, c).rgb;
+    c.x = (-abs(f.x) - uFace.x) / uFace.z;
+    vec3 smile = region(vec4(uMoodsAt.zw, uClosedAt.zw), c).rgb;
+    float around = 1.0 - smoothstep(0.82, 1.0, length((f - vec2(e.x, e.y + 4.0)) / vec2(112.0, 62.0)));
+    around *= 1.0 - smoothstep(e.z + 14.0, e.z + 28.0, f.y);
+    col = mix(col, mix(lids, smile, smoothstep(0.35, 0.65, mood) * around), shut * edge);
   }
   return col;
 }
 
 void main(){
   vec3 n = normalize(vNorm);
+  if(uBrows > 0.5){
+    vec4 brow = brows();
+    if(brow.a < 0.01 || n.z < 0.1) discard;
+    outColor = vec4(brow.rgb, 1.0) * brow.a * uFade;
+    return;
+  }
   bool hair = vLook.x > 0.5 && vLook.x < 1.5;
   bool inside = hair && n.z < -0.05;
   if(!hair && n.z < 0.0) n = -n;
@@ -193,7 +218,7 @@ void main(){
 }`;
 
 const HEAD = 16;
-const NUMBERS = 32;
+const NUMBERS = 36;
 
 export function upload(gl, data, picture) {
   const [vertices, indices, solid, stride] = new Uint32Array(data, 0, 4);
@@ -237,6 +262,8 @@ export function upload(gl, data, picture) {
     irisAt: n.slice(12, 16),
     eyes: n.slice(16, 24),
     half: n.slice(24, 26),
-    winkAt: n.slice(26, 30),
+    moodsAt: n.slice(26, 30),
+    think: [n[32], n[30]],
+    front: n[31],
   };
 }

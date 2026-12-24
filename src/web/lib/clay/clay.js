@@ -645,7 +645,8 @@ async function loadBuddy(onReady) {
   gl.uniform4fv(u.uFace, model.face);
   gl.uniform4fv(u.uFaceAt, model.faceAt);
   gl.uniform4fv(u.uClosedAt, model.closedAt);
-  gl.uniform4fv(u.uWinkAt, model.winkAt);
+  gl.uniform4fv(u.uMoodsAt, model.moodsAt);
+  gl.uniform2fv(u.uThink, model.think);
   gl.uniform4fv(u.uIrisAt, model.irisAt);
   gl.uniform4fv(u.uEyes, model.eyes);
   gl.uniform2fv(u.uHalf, model.half);
@@ -653,9 +654,9 @@ async function loadBuddy(onReady) {
   onReady();
 }
 
-function drawBuddy(pass, view, open, shaded) {
+function drawBuddy(pass, view, open, shaded, thinking) {
   if (pass && !shaded) return;
-  const { p, u, vao, solid, indices } = buddy;
+  const { p, u, vao, solid, indices, front } = buddy;
   gl.useProgram(p);
   gl.uniform1i(u.uPass, pass);
   gl.uniform1f(u.uFlat, shaded ? 0 : 1);
@@ -667,6 +668,13 @@ function drawBuddy(pass, view, open, shaded) {
   if (pass) return;
   gl.enable(gl.BLEND);
   gl.depthMask(false);
+  if (thinking) {
+    gl.uniform1f(u.uBrows, 1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawElements(gl.TRIANGLES, front, gl.UNSIGNED_SHORT, (solid - front) * 2);
+    gl.enable(gl.DEPTH_TEST);
+    gl.uniform1f(u.uBrows, 0);
+  }
   gl.drawElements(gl.TRIANGLES, indices - solid, gl.UNSIGNED_SHORT, solid * 2);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
@@ -785,7 +793,7 @@ export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark
       if (grow <= 0 || fade <= 0) continue;
       if (pass && fade < 1) continue;
       if (id === BUDDY) {
-        drawBuddy(pass, view, open, !flat && px > BUDDY_SMALL);
+        drawBuddy(pass, view, open, !flat && px > BUDDY_SMALL, Math.abs((p.scrunchL ?? 0) - (p.scrunchR ?? 0)) > 0.01);
         continue;
       }
       gl.useProgram(prog);

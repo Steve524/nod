@@ -6,7 +6,7 @@ P='../parts/'
 SS=1
 
 front,openl,closedl=[np.load(f'{n}.npy') for n in ('front','face-open','face-closed')]
-winkl=np.load('face-wink.npy')
+winkl,thinkl=np.load('face-wink.npy'),np.load('face-think.npy')
 
 face=cv2.imread(P+'face-open.png'); closed=cv2.imread(P+'face-closed.png'); H,W=face.shape[:2]
 
@@ -21,7 +21,8 @@ face=cv2.warpAffine(face,A,(W,H),flags=cv2.INTER_CUBIC,borderMode=cv2.BORDER_REP
 closed=cv2.warpAffine(closed,B,(W,H),flags=cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
 
 calm=[1,4,5,6,195,197,2,168,152,148,377,234,454,93,323,10,263,362]
-wink=cv2.warpAffine(cv2.imread(P+'face-wink.png'),cv2.estimateAffinePartial2D(winkl[calm,:2].astype(np.float32),front[calm,:2].astype(np.float32),method=cv2.LMEDS)[0],(W,H),flags=cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
+def settled(name,marks): return cv2.warpAffine(cv2.imread(P+name),cv2.estimateAffinePartial2D(marks[calm,:2].astype(np.float32),front[calm,:2].astype(np.float32),method=cv2.LMEDS)[0],(W,H),flags=cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
+wink,think=settled('face-wink.png',winkl),settled('face-think.png',thinkl)
 lm=openl.copy(); lm[:,:2]=openl[:,:2]@A[:,:2].T+A[:,2]
 
 CX=float((lm[152,0]+lm[10,0]+lm[1,0])/3); CY=590.0
@@ -106,11 +107,11 @@ def spread(im):
 
     return np.where(hull[...,None]>0,im,soft)
 
-work,closed,wink=spread(work),spread(closed),spread(wink)
+work,closed,wink,think=spread(work),spread(closed),spread(wink),spread(think)
 
 F=600; fx,fy=int(CX-F/2),445
 
-reg=dict(face=[0,0,512,512],hair=[512,0,512,256],fan=[512,256,192,192],iris=[704,256,64,64],trim=[512,448,256,64],closed=[0,512,512,160],wink=[0,672,512,400],ruff=[512,512,256,96])
+reg=dict(face=[0,0,512,512],hair=[512,0,512,256],fan=[512,256,192,192],iris=[704,256,64,64],trim=[512,448,256,64],closed=[0,512,512,160],happy=[512,608,512,160],think=[0,672,512,400],ruff=[512,512,256,96])
 
 reg={k:[x*SS for x in r] for k,r in reg.items()}
 
@@ -135,7 +136,9 @@ BY=95; BH=int(F*160/512)
 put('closed',closed[fy+BY:fy+BY+BH,fx:fx+F])
 
 WH=int(F*400/512)
-put('wink',wink[fy+BY:fy+BY+WH,fx:fx+F])
+TY=45
+put('think',think[fy+TY:fy+TY+WH,fx:fx+F])
+put('happy',wink[fy+BY:fy+BY+BH,fx:fx+F])
 def rgba(name,crop=True):
 
     im=cv2.imread(P+name,cv2.IMREAD_UNCHANGED)
@@ -240,7 +243,7 @@ params['bangs']=[[d,e,w,s,1.01,.5+.09*((i*7)%5-2)] for i,(d,e,w,s) in enumerate(
 
 json.dump(dict(v=v.tolist(),f=tri,uv=uv(TRUE),oval=oval,eyes=eyeinfo,atlas=dict(w=AW,h=AH,regions=reg),params=params,
 
-  map=dict(F=F,left=fx-CX,top=CY-fy,closed_top=BY/F,closed_h=BH/F)),open('face.json','w'))
+  map=dict(F=F,left=fx-CX,top=CY-fy,closed_top=BY/F,closed_h=BH/F,think_top=TY/F)),open('face.json','w'))
 
 print('eyes',[{k:np.round(x,1).tolist() for k,x in e.items()} for e in eyeinfo],'oval top y',v[10],'nose z',v[1],'edge z',v[234],v[454],'chin',v[152])
 

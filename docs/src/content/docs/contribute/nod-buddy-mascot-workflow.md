@@ -14,7 +14,7 @@ Most new characters should be folded from paper instead: add their points to `sr
 | File                          | What it holds                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------- |
 | `src/web/lib/clay/buddy.bin`  | The model: head, hair, headband and bows, with soft shading saved in each corner |
-| `src/web/lib/clay/buddy.webp` | One picture with the face, closed eyes, wink, iris, hair strands and lace        |
+| `src/web/lib/clay/buddy.webp` | One picture with the face, its expressions, iris, hair strands and lace          |
 | `src/web/lib/clay/buddy.js`   | How she is drawn: skin, hair, satin, lace and moving eyes                        |
 
 The app downloads the model and picture the first time it draws her. Her hair tips take the avatar's color.
@@ -22,7 +22,7 @@ The app downloads the model and picture the first time it draws her. Her hair ti
 ## Make or change a mascot
 
 1. Approve the look first. Make a concept with front, side and back views and one finished picture.
-2. Make the separate pictures the model needs: the front, the bald face with open eyes, closed eyes and a wink, hair strands, lace and an iris.
+2. Make the separate pictures the model needs: the front, the bald face with open, closed and happy eyes and a thinking look, hair strands, lace and an iris.
 3. Build the model. The scripts in `.agents/skills/create-nod-mascot/scripts` read the face shape from the pictures, then build the head, hair and accessories in Blender.
 4. Compare it with the approved front, at every size the app uses, on dark and light backgrounds.
 5. Check that she moves in every state, and measure her frame time next to a paper avatar.
