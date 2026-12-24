@@ -1,46 +1,32 @@
 ---
-title: Create animated mascots with Codex
-description: A repeatable Codex workflow for creating and validating animated Nod mascots.
+title: Create 3D mascots
+description: How Nod Buddy is built from approved art into a live 3D avatar, and how to change her or add another mascot.
 sidebar:
   order: 20
 ---
 
-# Create animated mascots with Codex
+Nod Buddy is a 3D model, drawn live by the same renderer as the paper avatars. She blinks, follows the pointer and reacts to work with the same motion code. This page explains how she is made, so you can change her or add another mascot.
 
-Use this workflow when adding a new animated mascot or replacing an existing one. Keep source art and working files outside the repository. The atlas and frame exports are source-art QA outputs. Nod ships a smaller sprite sheet cut from the validated atlas, never a different drawing. Commit only the app assets and code needed to render the selected mascot.
+Most new characters should be folded from paper instead: add their points to `src/web/lib/clay/models.js`. Use this workflow only for a character that needs a painted face or hair.
 
-## 1. Write the brief
+## What ships
 
-Record the canonical reference, fixed identity cues, forbidden parts, animation states, and final atlas layout. ChatGPT v2 uses an `8 × 11` atlas with `192 × 208` cells and a `1536 × 2288` output.
+| File                          | What it holds                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `src/web/lib/clay/buddy.bin`  | The model: head, hair, headband and bows, with soft shading saved in each corner |
+| `src/web/lib/clay/buddy.webp` | One picture with the face, closed eyes, iris, hair strands and lace              |
+| `src/web/lib/clay/buddy.js`   | How she is drawn: skin, hair, satin, lace and moving eyes                        |
 
-## 2. Prepare the run
+The app downloads the model and picture the first time it draws her. Her hair tips take the avatar's color.
 
-Use the installed `work-pets:create-pet` skill and its referenced scripts. Run `prepare_pet_run.py` to create the manifest, prompts, and invisible layout guides. Keep the run in a disposable folder outside the repository.
+## Make or change a mascot
 
-## 3. Generate the canonical base
+1. Approve the look first. Make a concept with front, side and back views and one finished picture.
+2. Make the separate pictures the model needs: the front, the bald face with open and closed eyes, hair strands, lace and an iris.
+3. Build the model. The scripts in `.agents/skills/create-nod-mascot/scripts` read the face shape from the pictures, then build the head, hair and accessories in Blender.
+4. Compare it with the approved front, at every size the app uses, on dark and light backgrounds.
+5. Check that she moves in every state, and measure her frame time next to a paper avatar.
 
-Use Codex's native `image_gen` tool with `transparent_background: true`. Preserve the returned original before conversion. Validate native alpha with the skill's loader. Stop and repair the job when the returned image has a painted background, detached effects, clipping, or the wrong silhouette.
+The `create-nod-mascot` skill has the exact commands and file names. The `clay-avatars` skill has the speed limits every avatar must keep.
 
-## 4. Generate and inspect rows
-
-Generate each state as its own transparent strip, grounded in the accepted canonical base and matching layout guide. Extract frames with `extract_strip_frames.py`, then inspect them with `inspect_frames.py`. A validated directional row may be mirrored frame by frame only when no asymmetric prop changes meaning.
-
-## 5. Assemble and validate
-
-Use `compose_atlas.py` for rows 0–8. Generate cardinal anchors before the two look-direction rows, then use `assemble_extended_atlas.py` for the v2 sheet. Run `validate_atlas.py --require-v2` and the Pets MCP tool `pets_validate_pet_spritesheet` against the exact PNG. Require `valid: true`.
-
-## 6. Review motion
-
-Render state GIFs with `render_animation_previews.py`. Create the contact sheet with `make_contact_sheet.py`, the direction sheet with `make_direction_qa_sheet.py`, and continuity with `measure_direction_continuity.py`. Record all sixteen direction verdicts and run `validate_pet_quality.py`.
-
-## 7. Add the mascot option
-
-Give the mascot a stable token in `src/shared/bot-profile.ts`, accept it in `src/shared/bots.ts`, render it in `BotAvatar`, and add it to `AvatarMenu`. Cut the sheet from the atlas as square cells, one row per state, in this order: idle, thinking (`review`), working (`running`), asking (`waiting`), stuck (`failed`). Save it as WebP in `public/` and step through the frames in CSS, as `nod-buddy.css` does. Keep the option usable when the 3D renderer is unavailable. Update `docs/src/content/docs/use/bots.md`.
-
-## 8. Prove the change
-
-Run focused typecheck and UI stylesheet checks. Compare the rendered mascot with the approved contact sheet. Inspect the avatar picker at desktop and phone width, the selected mascot, state previews, atlas contact sheet, and direction sheet. Keep the atlas, frames, GIFs, source assets, and QA reports in the run folder or Library record. Do not upload or select a pet until the exact bytes pass every required gate.
-
-## Codex tool order
-
-Use native `image_gen` for new visual jobs, `exec_command` for bundled scripts and checks, `view_image` for visual inspection, and Pets MCP tools for final validation and upload lifecycle. Use `html_preview` or `html_render` only for an app mockup or browser preview. Never replace the referenced pet scripts with a hand-built compositor or size-only validator.
+Keep the art, renders and Blender file outside the repository. Commit only the files in the table, the code that uses them and the docs.

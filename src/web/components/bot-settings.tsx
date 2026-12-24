@@ -1,11 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from 'react';
 import type { Task } from '../../shared/contracts';
-import {
-  botInstructionsLimit,
-  botNameLimit,
-  nodBuddyAvatar,
-  type BotOpenSource,
-} from '../../shared/bot-profile';
+import { botInstructionsLimit, botNameLimit, type BotOpenSource } from '../../shared/bot-profile';
 import { defaultBotClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
 import { api, errorMessage } from '../lib/api';
 import { botsChanged, toast, type Bot } from '../lib/bots';
@@ -13,7 +8,7 @@ import { useClayAvailable } from '../lib/clay-avatar';
 import { useModels } from '../hooks/use-models';
 import { modelOf } from './model-targets';
 import { Pencil, ChevronRight } from '../ui/icons';
-import { NodAvatar, NodBuddy, BotAvatar } from './bot-avatar';
+import { NodAvatar, BotAvatar } from './bot-avatar';
 import { ClayAvatarDialog } from './clay-avatar-dialog';
 import {
   Button,
@@ -228,19 +223,6 @@ function AvatarMenu({
           Customize 3D avatar…
         </Button>
       )}
-      <button
-        type="button"
-        className="avatar-mascot-option"
-        aria-pressed={avatar === nodBuddyAvatar}
-        disabled={busy}
-        onClick={() => !busy && save(nodBuddyAvatar, 'Nod Buddy selected')}
-      >
-        <NodBuddy size="sm" />
-        <span>
-          <b>Nod Buddy</b>
-          <small>Animated mascot</small>
-        </span>
-      </button>
       <div className="avatar-tabs" role="tablist">
         {(
           [

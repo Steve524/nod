@@ -1,6 +1,6 @@
-import { lazy, Suspense, useRef, type ComponentProps } from 'react';
+import { useRef } from 'react';
 import type { BotStatus } from '../../shared/bots';
-import { avatarUpload, nodBuddyAvatar } from '../../shared/bot-profile';
+import { avatarUpload } from '../../shared/bot-profile';
 import { defaultNodClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
 import { BrandMark } from './brand';
 import { clayStateOf, useClayAvailable, type ClayAvatarState } from '../lib/clay-avatar';
@@ -16,24 +16,6 @@ const clayPixelSize: Record<Size, number> = {
   hero: 84,
   xl: 136,
 };
-
-const LazyNodBuddy = lazy(() => import('./nod-buddy'));
-
-export function NodBuddy({ size = 'md', ...props }: ComponentProps<typeof LazyNodBuddy>) {
-  const pixels = clayPixelSize[size];
-  return (
-    <Suspense
-      fallback={
-        <span
-          aria-hidden="true"
-          style={{ display: 'inline-block', width: pixels, height: pixels }}
-        />
-      }
-    >
-      <LazyNodBuddy size={size} {...props} />
-    </Suspense>
-  );
-}
 
 export function NodAvatar({
   size = 'md',
@@ -111,15 +93,6 @@ export function BotAvatar({
   const glyph = (!clay && rawGlyph) || [...name.trim()][0]?.toUpperCase() || '?';
   const changeKey = useChangeKey(clay ? 'clay' : image || glyph);
   const changed = changeKey && !clay ? ' av-changed' : '';
-  if (avatar === nodBuddyAvatar)
-    return (
-      <NodBuddy
-        size={size}
-        state={state ?? clayStateOf(status)}
-        pokeable={pokeable}
-        paused={paused}
-      />
-    );
 
   if (clay && available) {
     return (

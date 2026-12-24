@@ -1,26 +1,26 @@
 ---
 name: create-nod-mascot
-description: Create, validate, preview, and add an animated Nod mascot option using Codex tools and the repository's pet workflow.
+description: Create or change a textured 3D mascot head for Nod, such as Nod Buddy. Use to restyle Nod Buddy, change her hair, face, lace or bows, or add another character that can't be folded from paper.
 ---
 
 # Create a Nod mascot
 
-Use this skill for a new animated mascot in Nod. Keep generated art, source references, frames, GIFs, and QA reports outside the repository in a disposable run folder. The atlas is source-art QA. Nod ships a smaller sprite sheet cut from the validated atlas, never a different drawing. Commit only the app asset, avatar token, rendering code, picker option, docs, and this skill.
+A mascot is a real 3D model that the avatar renderer draws live. It is never a sprite sheet. A simple character belongs in `src/web/lib/clay/models.js` as folded paper; use this skill only for a textured head like Nod Buddy. Load the `clay-avatars` skill too, for the rendering rules and budgets.
+
+Keep the art, the build folder, renders and videos outside the repository. Commit only `buddy.bin`, `buddy.webp`, the rendering code, docs and this skill.
 
 ## Workflow
 
-1. Write a brief with the canonical reference, fixed identity cues, forbidden parts, animation states, and atlas layout.
-2. Run the scripts referenced by the installed `work-pets:create-pet` skill with `exec_command`, starting with `prepare_pet_run.py`.
-3. Generate the canonical base and every animation row with native `image_gen`, always passing `transparent_background: true`. Preserve each returned original before conversion.
-4. Validate native alpha before accepting a job. Reject painted backgrounds, clipping, detached effects, sparse frames, and identity drift.
-5. Extract and inspect rows with `extract_strip_frames.py` and `inspect_frames.py`. Mirror a validated directional row only when the mascot has no asymmetric prop.
-6. Assemble rows 0–8 with `compose_atlas.py`. Generate cardinal anchors, then rows 9–10 with `assemble_extended_atlas.py`.
-7. Run `validate_atlas.py --require-v2` and the Pets MCP tool `pets_validate_pet_spritesheet` against the exact final PNG.
-8. Render state GIFs with `render_animation_previews.py`, contact sheets with `make_contact_sheet.py`, direction QA with `make_direction_qa_sheet.py`, and continuity with `measure_direction_continuity.py`.
-9. Record all sixteen direction semantics and run `validate_pet_quality.py`.
-10. Add the stable token to `src/shared/bot-profile.ts`, accept it in `src/shared/bots.ts`, cut its sprite sheet from the validated atlas as the workflow page describes, render it in `src/web/components/bot-avatar.tsx`, and add it to the `AvatarMenu` in `src/web/components/bot-settings.tsx`. Update `docs/src/content/docs/use/bots.md`.
-11. Run `pnpm exec prettier`, `pnpm run typecheck`, `pnpm run check:ui`, `pnpm run lint`, and the docs build when docs changed. Compare the rendered mascot with the approved contact sheet, and inspect the picker at desktop and phone width, with `view_image` or the appropriate preview tool.
+1. **Concept.** Generate a turnaround (front, side, back) and one finished picture. Get the owner's approval before modelling.
+2. **Parts.** Generate these into `parts/`: `front.png`, `face-open.png` and `face-closed.png` (the bald head on the same canvas as the front, aligned within a few pixels), `hair-strands.png`, and `lace-fan.png`, `lace-trim.png` and `iris.png` with real transparency.
+3. **Build.** Work in a `build/` folder beside `parts/`, with a Python 3.12 environment holding `mediapipe`, `opencv-python-headless`, `scipy` and `pillow`. Put MediaPipe's `face_landmarker.task` and `canonical_face_model.obj` in `build/mp/`. Then run, from `build/`:
+   - `landmarks.py` reads the 3D face shape from the three face pictures.
+   - `prepare.py` writes `atlas.png` and `face.json`. Its `params` hold the hair, bangs, headband and bow settings.
+   - `blender -b --factory-startup --python model.py -- face.json .` writes `buddy.bin` and an editable `nod-buddy.blend`.
+4. **Install.** Copy `buddy.bin` into `src/web/lib/clay/`, and save `atlas.png` there as `buddy.webp` (quality 88, exact transparent pixels).
+5. **Look.** Render with the app's own `draw()` at 720 px beside `front.png`, then at 28, 38, 60, 84 and 136 px on dark and light backgrounds. Check the side and back by turning the pose.
+6. **Move.** Check every state in `rig.js`, a poke, the pointer follow, and every colour.
+7. **Measure.** Compare the frame time with a paper character, on the GPU and on the software renderer.
+8. **Check.** Run `pnpm run typecheck`, `pnpm run check:ui`, `pnpm run lint`, the web build, and the docs build when docs changed. Open the avatar editor at desktop and phone width.
 
-## Codex tool order
-
-Use `image_gen` for new visual jobs, `exec_command` for the referenced scripts and checks, `view_image` for visual inspection, and Pets MCP tools for final validation and upload lifecycle. Use `html_preview` or `html_render` for an app mockup only. Do not replace the bundled pet scripts with a hand-built compositor or size-only validator. Do not upload or select a pet until the exact final bytes pass every required gate.
+A new character id goes in `src/shared/clay-avatar.ts`, outside `foldedCharacters`: that list's length decides which character an old avatar turns into.

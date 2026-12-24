@@ -59,6 +59,7 @@ export function start(onChange) {
   worker.onerror = () => stop(false);
   worker.onmessage = ({ data }) => {
     if (!worker) return;
+    if (data === 'loaded') return redraw();
     clearTimeout(timeout);
     if (data === 'failed') return stop(!available);
     if (data === 'ready') {

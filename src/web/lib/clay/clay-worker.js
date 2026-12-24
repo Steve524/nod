@@ -1,6 +1,7 @@
 const canvas = new OffscreenCanvas(720, 720);
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true });
 const failed = () => self.postMessage('failed');
+const loaded = () => self.postMessage('loaded');
 
 if (!gl) {
   failed();
@@ -15,7 +16,7 @@ if (!gl) {
       if (!ctx) return failed();
       contexts.set(id, ctx);
     } else if (frames) {
-      for (const frame of frames) draw(contexts.get(frame.id), frame, dark, flat);
+      for (const frame of frames) draw(contexts.get(frame.id), frame, dark, flat, loaded);
       self.postMessage('drawn');
     } else {
       contexts.delete(id);

@@ -1,6 +1,7 @@
 export const NOD_CHARACTER = 'nod';
 
 export const CHARACTERS = {
+  buddy: 'Nod Buddy',
   drop: 'Drop',
   ball: 'Ball',
   ghost: 'Ghost',
