@@ -51,8 +51,7 @@
     display: none;
   }
   .composer-model-body {
-    flex-wrap: wrap;
-    height: auto;
-    overflow-y: auto;
+    flex-direction: column;
+    height: 300px;
   }
 }

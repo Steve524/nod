@@ -58,6 +58,7 @@ export default function ComposerModel({ chat }: { chat?: Bot }) {
           side="top"
           sideOffset={8}
           collisionPadding={12}
+          collisionAvoidance={{ side: 'shift', align: 'shift' }}
         >
           <Popover.Popup
             ref={popup}

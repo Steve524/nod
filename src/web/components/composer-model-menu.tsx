@@ -19,6 +19,7 @@ function speedNote(source: ModelConnection, model: ModelChoice) {
     return source.provider === 'anthropic'
       ? 'Fast is billed to your Claude usage credits'
       : 'Fast uses more of your ChatGPT plan';
+  if (source.provider === 'compatible') return 'Fast can cost more';
   return `Fast costs ${fastPriceMultiplier(model.id)}× per token`;
 }
 
@@ -86,69 +87,73 @@ export default function ComposerModelMenu({ chat }: { chat?: Bot }) {
   return (
     <>
       <div className="composer-model-body">
-        {connections.length > 1 && (
-          <div className="composer-model-rail" role="group" aria-label="Connections">
-            {connections.map((connection) => (
-              <Tooltip
-                key={connection.id}
-                content={`${modelSource(connection)} · ${connection.label}`}
-              >
-                <button
-                  type="button"
-                  aria-label={`${modelSource(connection)}, ${connection.label}`}
-                  aria-pressed={!words.length && connection.id === shown?.id}
-                  onClick={() => {
-                    setSearch('');
-                    setTab(connection.id);
-                  }}
+        <div className="composer-model-picker">
+          {connections.length > 1 && (
+            <div className="composer-model-rail" role="group" aria-label="Connections">
+              {connections.map((connection) => (
+                <Tooltip
+                  key={connection.id}
+                  content={`${modelSource(connection)} · ${connection.label}`}
                 >
-                  <ModelProviderLogo provider={connection.provider} size={20} />
-                </button>
-              </Tooltip>
-            ))}
-          </div>
-        )}
-        <div className="composer-model-list">
-          <Autocomplete.Root
-            inline
-            open
-            filter={null}
-            autoHighlight={words.length ? 'always' : false}
-            value={search}
-            onValueChange={setSearch}
-          >
-            <Autocomplete.Input
-              ref={input}
-              render={<Input />}
-              className="composer-model-search"
-              placeholder="Search models…"
-              aria-label="Search models"
-            />
-            <Autocomplete.List className="composer-model-options" aria-label="Models">
-              {rows.map(({ connection, item, key }, index) => (
-                <Autocomplete.Item
-                  key={key}
-                  value={key}
-                  index={index}
-                  nativeButton
-                  render={<button type="button" />}
-                  className="composer-model-row"
-                  aria-selected={key === selectedKey}
-                  disabled={busy || (item.audio && !item.textModelName)}
-                  onClick={() => void choose(connection, item)}
-                >
-                  <ModelProviderLogo provider={connection.provider} />
-                  <span>{item.name}</span>
-                  {key === selectedKey && <Check size={14} />}
-                </Autocomplete.Item>
+                  <button
+                    type="button"
+                    aria-label={`${modelSource(connection)}, ${connection.label}`}
+                    aria-pressed={!words.length && connection.id === shown?.id}
+                    onClick={() => {
+                      setSearch('');
+                      setTab(connection.id);
+                    }}
+                  >
+                    <ModelProviderLogo provider={connection.provider} size={20} />
+                  </button>
+                </Tooltip>
               ))}
-            </Autocomplete.List>
-            {!rows.length && (
-              <p className="composer-model-empty" role="status">
-                No matching models
-              </p>
-            )}
-          </Autocomplete.Root>
+            </div>
+          )}
+          <div className="composer-model-list">
+            <Autocomplete.Root
+              inline
+              open
+              filter={null}
+              autoHighlight={words.length ? 'always' : false}
+              value={search}
+              onValueChange={setSearch}
+            >
+              <Autocomplete.Input
+                ref={input}
+                render={<Input />}
+                className="composer-model-search"
+                placeholder="Search models…"
+                aria-label="Search models"
+              />
+              <Autocomplete.List className="composer-model-options" aria-label="Models">
+                {rows.map(({ connection, item, key }, index) => (
+                  <Autocomplete.Item
+                    key={key}
+                    value={key}
+                    index={index}
+                    nativeButton
+                    render={<button type="button" />}
+                    className="composer-model-row"
+                    aria-selected={key === selectedKey}
+                    disabled={busy || (item.audio && !item.textModelName)}
+                    onClick={() => void choose(connection, item)}
+                  >
+                    {words.length > 0 && connections.length > 1 && (
+                      <ModelProviderLogo provider={connection.provider} />
+                    )}
+                    <span>{item.name}</span>
+                    {key === selectedKey && <Check size={14} />}
+                  </Autocomplete.Item>
+                ))}
+              </Autocomplete.List>
+              {!rows.length && (
+                <p className="composer-model-empty" role="status">
+                  No matching models
+                </p>
+              )}
+            </Autocomplete.Root>
+          </div>
         </div>
         {selected && model && (
           <div className="composer-model-efforts">

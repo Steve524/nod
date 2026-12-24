@@ -1,5 +1,5 @@
 import { lightestEffort, type ModelSelection } from '../src/shared/models.ts';
-import { defaultEffort, defaultModel } from '../src/shared/model-defaults.ts';
+import { defaultEffort, defaultModel, supportsFast } from '../src/shared/model-defaults.ts';
 import type { Context, UserMessage } from '@earendil-works/pi-ai';
 import { ModelAuthError, type ModelAccess } from '../src/ports/models.ts';
 import { createPiModelBackend, createPiModelRuntime } from '../src/providers/pi/models.ts';
@@ -11171,6 +11171,57 @@ test('fast mode reaches only the chosen model and is priced and reserved at its 
     assert.ok(standard.cost > 0);
     assert.ok(Math.abs(fast.cost - standard.cost * multiplier) < 1e-10);
     assert.ok(reserved[1]! >= reserved[0]! * 2);
+  }
+});
+
+test('a custom server offers fast mode only for models it lists with a priority tier', async () => {
+  const credential = { type: 'endpoint' as const, url: 'http://127.0.0.1:1/v1' };
+  const definitions = await createPiModelBackend({
+    fetch: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname !== '/v1/models') return new Response(null, { status: 404 });
+      return Response.json(
+        url.searchParams.has('client_version')
+          ? {
+              models: [
+                { slug: 'fixture-fast', service_tiers: [{ id: 'priority' }] },
+                { slug: 'fixture-standard', service_tiers: [] },
+              ],
+            }
+          : { data: [{ id: 'fixture-fast' }, { id: 'fixture-standard' }] },
+      );
+    },
+  }).catalog('compatible', 'api_key', credential);
+  assert.deepEqual(
+    definitions.map(({ choice }) => [choice.id, supportsFast('compatible', 'api_key', choice)]),
+    [
+      ['fixture-fast', true],
+      ['fixture-standard', false],
+    ],
+  );
+  for (const fast of [false, true]) {
+    let body: Record<string, unknown> = {};
+    const { runtime, model } = await createPiModelRuntime({
+      provider: 'compatible',
+      method: 'api_key',
+      definition: definitions[0]!,
+      effort: 'off',
+      ...(fast ? { fast } : {}),
+      read: async () => credential,
+    });
+    await runtime.completeSimple(
+      model,
+      { messages: [{ role: 'user', content: 'Synthetic request.', timestamp: 1 }] },
+      {
+        fetch: async (_input, init) => {
+          body = JSON.parse(String(init?.body));
+          return Response.json({ error: { message: 'Synthetic refusal' } }, { status: 400 });
+        },
+      },
+    );
+    assert.equal(body.model, 'fixture-fast');
+    assert.equal(body.service_tier, fast ? 'priority' : undefined);
+    assert.equal(body.speed, undefined);
   }
 });
 

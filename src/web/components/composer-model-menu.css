@@ -1,6 +1,12 @@
 .composer-model-popup > .notice {
   margin: 8px;
 }
+.composer-model-picker {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
 .composer-model-rail {
   display: flex;
   flex: none;
@@ -53,6 +59,7 @@
 }
 .composer-model-options,
 .composer-model-efforts > [role='group'] {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -149,19 +156,59 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-@media (max-width: 640px) {
-  .composer-model-list {
-    height: 240px;
+@media (pointer: coarse) {
+  .composer-model-row {
+    min-height: 40px;
   }
-  .composer-model-efforts {
-    flex: 1 0 100%;
-    border-top: 1px solid var(--color-border-secondary);
-    border-left: 0;
+  .composer-model-speed > button {
+    height: 32px;
   }
 }
-@media (pointer: coarse) {
-  .composer-model-row,
-  .composer-model-speed > button {
-    min-height: 44px;
+@media (max-width: 640px) {
+  .composer-model-efforts {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--color-border-secondary);
+    border-left: 0;
+    background: none;
+  }
+  .composer-model-efforts > p {
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    border: 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .composer-model-efforts > [role='group'] {
+    flex-direction: row;
+    min-width: 0;
+    padding: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-radius: 8px;
+    background: var(--control);
+  }
+  .composer-model-efforts .composer-model-row {
+    flex: 1 0 auto;
+    justify-content: center;
+    width: auto;
+    min-height: 32px;
+    padding: 0 7px;
+    color: var(--color-text-tertiary);
+    font-size: 12px;
+  }
+  .composer-model-efforts .composer-model-row > span {
+    flex: none;
+  }
+  .composer-model-efforts .composer-model-row[data-pressed] {
+    background: var(--color-bg-raised);
+    color: var(--color-text);
+  }
+  .composer-model-efforts .composer-model-row > svg {
+    display: none;
   }
 }

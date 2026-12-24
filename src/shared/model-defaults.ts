@@ -80,6 +80,7 @@ export function supportsFast(
   method: ModelMethod,
   model: Pick<ModelChoice, 'id' | 'fast'>,
 ) {
+  if (provider === 'compatible') return !!model.fast;
   if (method !== 'subscription') return !!fastModels[provider]?.includes(model.id);
   return provider === 'anthropic' ? model.id === 'claude-opus-5-5' : !!model.fast;
 }

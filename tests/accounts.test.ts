@@ -4404,6 +4404,7 @@ test('compatible model discovery retains HTTP failures and private values throug
       assert.deepEqual(paths.slice(2).sort(), [
         '/synthetic-private-server/api/v1/models',
         '/synthetic-private-server/api/version',
+        '/synthetic-private-server/v1/models?client_version=nod',
       ]);
     });
 });
@@ -6583,9 +6584,11 @@ process.stdin.once('data', () => console.log(${JSON.stringify(
             return Response.json({ data: [{ id: 'fixture-local' }] });
           if (url.startsWith('https://pi.dev/')) return Response.json([]);
           assert.ok(
-            ['http://127.0.0.1:11434/api/version', 'http://127.0.0.1:11434/api/v1/models'].includes(
-              url,
-            ),
+            [
+              'http://127.0.0.1:11434/api/version',
+              'http://127.0.0.1:11434/api/v1/models',
+              'http://127.0.0.1:11434/v1/models?client_version=nod',
+            ].includes(url),
           );
           return Response.json({}, { status: 404 });
         },
@@ -6666,10 +6669,12 @@ process.stdin.once('data', () => console.log(${JSON.stringify(
           key: `Bearer ${key}`,
         })),
       ),
-      ...['/v1/models', '/api/version', '/api/v1/models'].map((path) => ({
-        url: `http://127.0.0.1:11434${path}`,
-        key: `Bearer ${proxyKey}`,
-      })),
+      ...['/v1/models', '/api/version', '/api/v1/models', '/v1/models?client_version=nod'].map(
+        (path) => ({
+          url: `http://127.0.0.1:11434${path}`,
+          key: `Bearer ${proxyKey}`,
+        }),
+      ),
     ]);
   });
 
