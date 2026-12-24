@@ -235,7 +235,7 @@
   font-size: 11px;
   line-height: 1.3;
 }
-.diagram-node:has(> small) > span {
+.diagram-node[data-detail] > span {
   -webkit-line-clamp: 2;
   font-weight: 550;
 }

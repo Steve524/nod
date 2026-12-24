@@ -14,6 +14,7 @@ import { prefetchPageData } from './hooks/use-page-data';
 import { useBrowserNotifications } from './hooks/use-browser-notifications';
 import { Button, Notice } from './ui/controls';
 import { SetupProgress } from './components/setup-progress';
+import { usePhone } from './hooks/use-phone';
 import { ServerAccess } from './components/server-access';
 import { ChromeActivityBanner } from './components/chrome-activity-banner';
 import { ComputerNotice } from './components/computer-notice';
@@ -64,12 +65,23 @@ const SurveyCard = lazy(() =>
   import('./components/survey-card').then((m) => ({ default: m.SurveyCard })),
 );
 
+function Opening() {
+  const phone = usePhone();
+  if (!phone || window.location.pathname !== '/') return <SetupProgress title="Opening Nod…" />;
+  return (
+    <div className="opening-frame" role="status">
+      <header />
+      <p>Opening Nod…</p>
+    </div>
+  );
+}
+
 function replayingOnboarding(path: string) {
   return (import.meta.env?.DEV === true || desktopSettingsAvailable()) && path === '/onboarding';
 }
 function Workspace(props: WorkspaceProps) {
   const showWorkspace = useDeferredValue(true, false);
-  const progress = <SetupProgress title="Opening Nod…" />;
+  const progress = <Opening />;
   const appState = useAppState(props.session.user!.id);
   useBrowserNotifications(props.session.user!.id, appState.state);
   useEffect(() => {
@@ -363,7 +375,7 @@ function AuthenticatedApp({
           <Payment key={payment[1]} id={payment[1]} />
         </Suspense>
       ) : onboarding ? (
-        <Suspense fallback={<SetupProgress title="Opening Nod…" />}>
+        <Suspense fallback={<Opening />}>
           <Onboarding
             user={session.user!}
             onFeedback={openFeedback}
@@ -553,7 +565,7 @@ function AccountApp({
           </div>
         </main>
       );
-  if (sessionState.loading) return <SetupProgress title="Opening Nod…" />;
+  if (sessionState.loading) return <Opening />;
   if (!session?.user || !session.settings)
     return (
       <main className="initial-loading">

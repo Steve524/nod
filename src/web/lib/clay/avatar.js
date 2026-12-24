@@ -90,7 +90,7 @@ function observeVisibility(host, onChange) {
           visibilityHandlers.get(entry.target)?.(entry.isIntersecting);
         }
       },
-      { rootMargin: '80px' },
+      { rootMargin: '80px 0px' },
     );
   }
   visibilityHandlers.set(host, onChange);

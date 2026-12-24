@@ -207,3 +207,36 @@ body {
   color: var(--color-text);
   background: var(--color-bg-page);
 }
+
+.opening-frame {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--color-bg-page);
+}
+.opening-frame > header {
+  height: 50px;
+  border-bottom: 1px solid var(--color-border-secondary);
+}
+.opening-frame > p {
+  box-sizing: border-box;
+  width: min(100% - 32px, var(--chat-width) - 64px);
+  height: 83px;
+  padding: 8px 12px;
+  color: var(--color-text-placeholder);
+  font:
+    16px/1.6 -apple-system,
+    system-ui,
+    sans-serif;
+  margin: 0 auto calc(8px + env(safe-area-inset-bottom));
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--card-radius);
+  background: var(--color-bg-raised);
+}
+@media (min-width: 721px) {
+  .opening-frame {
+    display: none;
+  }
+}

@@ -1,6 +1,8 @@
 import { desktopSettingsAvailable } from './desktop';
 import mono from '../fonts/GeistMono-Core.woff2?url';
 
+const withoutEmoji = 'U+0-2319,U+2400-25A9,U+27C0-28FF,U+2C60-FE0E';
+
 function register(family: string, url: string, options: FontFaceDescriptors) {
   const font = new FontFace(family, `url("${url}")`, {
     weight: '100 900',
@@ -24,7 +26,10 @@ function regular(family: string, url: string, subset: string) {
 }
 
 if (typeof FontFace !== 'undefined' && document.fonts) {
-  register('Inter Variable', '/fonts/InterVariable.woff2', {});
-  register('Inter Variable', '/fonts/InterVariable-Italic.woff2', { style: 'italic' });
+  register('Inter Variable', '/fonts/InterVariable.woff2', { unicodeRange: withoutEmoji });
+  register('Inter Variable', '/fonts/InterVariable-Italic.woff2', {
+    style: 'italic',
+    unicodeRange: withoutEmoji,
+  });
   regular('Geist Mono', '/fonts/GeistMono-Variable.woff2', mono);
 }
