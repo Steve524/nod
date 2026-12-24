@@ -53,6 +53,7 @@ import {
   uploadWorkspaceFiles,
   workspaceFileSchemas,
 } from './integration-files.ts';
+import { attachmentFile } from './t3-attachments.ts';
 import { fileBytes } from '../shared/files.ts';
 import { IntegrationError, verifyIntegrationCompletion } from './integration-connection.ts';
 import { normalizedEmail } from './email-address.ts';
@@ -1687,7 +1688,7 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
       (bytes.byteLength !== input.size || fileDigest(bytes) !== input.sha256)
     )
       throw new IntegrationError(
-        `${input.workspaceFile} changed after this action was confirmed, so nothing was written.`,
+        `${input.workspaceFile} changed after this action was confirmed, so nothing was done.`,
         409,
       );
     return bytes;
@@ -1728,7 +1729,9 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
       assertOwner(ownerId);
       if (!options.discovered)
         throw new IntegrationError('Discovered connections are unavailable.', 503);
-      return options.discovered.execute(action, args, turn, signal, expectedBinding);
+      return options.discovered.execute(action, args, turn, signal, expectedBinding, (input) =>
+        workspaceBytes(turn, input, signal),
+      );
     }
     assertOwner(ownerId);
     let known: ConnectionRow | undefined;
@@ -2111,7 +2114,21 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
       if (!options.discovered)
         throw new IntegrationError('Discovered connections are unavailable.', 503);
       await options.discovered.validate(action, args, client);
-      return args;
+      if (
+        action !== 'CONNECTED_MCP_CALL' ||
+        !hasWorkspaceFiles(args) ||
+        (!turn && !pin && pinnedWorkspaceFiles(args))
+      )
+        return args;
+      return (await pinWorkspaceFiles(args, async (input) => {
+        const bytes = await workspaceBytes(turn, input, signal);
+        try {
+          attachmentFile(input, bytes);
+        } catch (error) {
+          throw new IntegrationError(error instanceof Error ? error.message : String(error));
+        }
+        return bytes;
+      })) as Record<string, unknown>;
     }
     const started = performance.now();
     const consent = options.analyticsConsent?.();

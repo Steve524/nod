@@ -1545,6 +1545,225 @@ test('remote MCP calls ask the server for progress so long calls can keep report
   });
 });
 
+test(
+  'workspace pictures reach T3 Code through its own connection',
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const { Server } = await import('@modelcontextprotocol/sdk/server/index.js');
+    const { StreamableHTTPServerTransport } =
+      await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
+    const { CallToolRequestSchema, ListToolsRequestSchema } =
+      await import('@modelcontextprotocol/sdk/types.js');
+    const token = 'synthetic-t3-token';
+    const signature = 'synthetic.signed-upload';
+    const attachment = {
+      type: 'object',
+      properties: { type: { type: 'string' }, id: { type: 'string' } },
+      required: ['type', 'id'],
+    };
+    const withAttachments = {
+      type: 'object',
+      properties: {
+        environmentId: { type: 'string' },
+        attachments: { type: 'array', items: attachment, maxItems: 8 },
+      },
+    };
+    const tools = [
+      { name: 't3_attachment_prepare_upload', inputSchema: { type: 'object' as const } },
+      { name: 't3_attachment_discard', inputSchema: { type: 'object' as const } },
+      { name: 't3_thread_launch', inputSchema: withAttachments as { type: 'object' } },
+      { name: 't3_thread_send_attachments', inputSchema: withAttachments as { type: 'object' } },
+      { name: 't3_thread_send', inputSchema: { type: 'object' as const } },
+    ];
+    const uploads: Array<{ bytes: Buffer; type?: string; authorization?: string }> = [];
+    const calls: Array<{ name: string; input: Record<string, unknown> }> = [];
+    let uploadStatus = 204;
+    let prepareFails = false;
+    let relativeUrl = `/api/attachments/upload/${signature}`;
+    const server = createServer(async (request, response) => {
+      if (request.url?.startsWith('/api/attachments/upload/')) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk);
+        uploads.push({
+          bytes: Buffer.concat(chunks),
+          type: request.headers['content-type'],
+          authorization: request.headers.authorization,
+        });
+        response.statusCode = uploadStatus;
+        response.end(uploadStatus === 204 ? undefined : `Refused ${relativeUrl}`);
+        return;
+      }
+      const mcp = new Server({ name: 't3', version: '1' }, { capabilities: { tools: {} } });
+      mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
+      mcp.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+        calls.push({ name: params.name, input: params.arguments ?? {} });
+        if (prepareFails)
+          return { isError: true, content: [{ type: 'text', text: `Disk full: ${relativeUrl}` }] };
+        const result =
+          params.name === 't3_attachment_prepare_upload'
+            ? { attachmentId: `pending-${calls.length}`, relativeUrl, expiresAt: 1 }
+            : { threadId: 'thread-1' };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result) }],
+          structuredContent: result,
+        };
+      });
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      response.on('close', () => void transport.close());
+      await mcp.connect(transport);
+      await transport.handleRequest(request, response);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const database = await hostedDatabase();
+    const app = Fastify();
+    t.after(async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await app.close();
+      await database.close();
+    });
+    const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const ownerId = 'synthetic-owner';
+    const unused = async () => assert.fail('Use the local connection.');
+    const oauth = { begin: unused, finish: unused, refresh: unused };
+    const discovered = await createDiscoveredConnections(database.pool, {
+      ownerId,
+      baseUrl: 'http://localhost:4310',
+      grantVault: await createAppGrantVault(database.pool, {
+        ownerId,
+        keyStore: installationKeyStore,
+      }),
+      transport: createDiscoveredTransport(unused),
+      oauth,
+      local: (address) => ({
+        transport: createDiscoveredTransport(ownerFetch(address), async (value) => value),
+        oauth,
+      }),
+    });
+    discovered.registerRoutes(app);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/apps/mcp',
+      payload: { name: 'T3 Code', endpoint: `${origin}/mcp`, auth: 'bearer' },
+    });
+    assert.equal(created.statusCode, 200, created.body);
+    const connected = await app.inject({
+      method: 'POST',
+      url: `/api/apps/discovery/${created.json().id}/complete`,
+      payload: { token, accountName: 'Synthetic machine' },
+    });
+    assert.equal(connected.statusCode, 200, connected.body);
+
+    const turn = { threadId: randomUUID(), turnId: randomUUID() };
+    const png = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), randomBytes(4096)]);
+    const files = new Map<string, Buffer>([
+      ['photo.png', png],
+      ['photo.heic', Buffer.from('synthetic heic')],
+      ['huge.png', Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)])],
+    ]);
+    const integrations = await createIntegrations(database.pool, {
+      ownerId,
+      provider: fakeProvider({
+        id: 'unused',
+        authorize: unused,
+        search: unused,
+        execute: unused,
+      }),
+      discovered,
+      baseUrl: 'http://localhost:4310',
+      wake: async () => {},
+      readWorkspaceFile: async (current, path) => {
+        assert.deepEqual(current, turn);
+        return files.get(path) ?? assert.fail('The workspace file is unavailable.');
+      },
+    });
+    const [listed] = await discovered.servers();
+    assert.deepEqual(
+      listed.tools.map((tool) => tool.name),
+      ['t3_thread_launch', 't3_thread_send_attachments', 't3_thread_send'],
+    );
+    assert.match(JSON.stringify(listed.tools[0].inputSchema), /workspaceFile/);
+    const args = (tool: string, path: string, mimeType: string, extra = {}) => ({
+      connectionId: listed.connectionId,
+      pathId: listed.pathId,
+      tool,
+      input: { ...extra, attachments: [{ workspaceFile: path, mimeType }] },
+    });
+    const run = (input: Record<string, unknown>) =>
+      integrations.execute(ownerId, 'CONNECTED_MCP_CALL', input, turn);
+
+    for (const tool of ['t3_thread_launch', 't3_thread_send_attachments']) {
+      uploads.length = calls.length = 0;
+      const result = await run(args(tool, 'photo.png', 'image/jpeg', { message: 'Look' }));
+      assert.deepEqual(uploads, [{ bytes: png, type: 'image/png', authorization: undefined }]);
+      const upload = {
+        type: 'image',
+        name: 'photo.png',
+        mimeType: 'image/png',
+        sizeBytes: png.length,
+      };
+      assert.deepEqual(calls, [
+        { name: 't3_attachment_prepare_upload', input: { upload } },
+        { name: tool, input: { message: 'Look', attachments: [{ id: 'pending-1', ...upload }] } },
+      ]);
+      assert(!JSON.stringify(result).includes(signature));
+    }
+
+    uploads.length = calls.length = 0;
+    for (const [input, reason] of [
+      [args('t3_thread_launch', 'photo.heic', 'image/heic'), /not a PNG, JPEG, GIF or WebP/],
+      [args('t3_thread_launch', 'huge.png', 'image/png'), /10\.0 MB.*up to 10 MB/],
+      [args('t3_thread_send', 'photo.png', 'image/png'), /does not accept workspace files/],
+      [
+        args('t3_thread_launch', 'photo.png', 'image/png', { environmentId: 'other' }),
+        /cannot pass files on to a linked machine/,
+      ],
+    ] as const)
+      await assert.rejects(
+        integrations.prepare(ownerId, 'CONNECTED_MCP_CALL', input, turn, undefined, true),
+        reason,
+      );
+    assert.deepEqual([uploads, calls], [[], []]);
+
+    const send = args('t3_thread_launch', 'photo.png', 'image/png');
+    const pinned = await integrations.prepare(
+      ownerId,
+      'CONNECTED_MCP_CALL',
+      send,
+      turn,
+      undefined,
+      true,
+    );
+    files.set('photo.png', Buffer.concat([png, Buffer.from('changed')]));
+    await assert.rejects(run(pinned), /changed after this action was confirmed/);
+    assert.deepEqual([uploads, calls], [[], []]);
+    files.set('photo.png', png);
+
+    const failed = async () => {
+      calls.length = 0;
+      const failure = await run(send).then(
+        () => assert.fail('The upload must fail.'),
+        (error: Error & { notRun?: boolean }) => error,
+      );
+      assert.equal(failure.notRun, true);
+      assert(!failure.message.includes(signature), failure.message);
+      assert.deepEqual(
+        calls.map((call) => call.name),
+        ['t3_attachment_prepare_upload'],
+      );
+      return failure.message;
+    };
+    uploadStatus = 507;
+    assert.match(await failed(), /nothing was sent.*HTTP 507/);
+    uploads.length = 0;
+    relativeUrl = `//example.test/api/attachments/upload/${signature}`;
+    assert.match(await failed(), /no usable upload address/);
+    prepareFails = true;
+    assert.match(await failed(), /nothing was sent.*Disk full/);
+    assert.deepEqual(uploads, []);
+  },
+);
+
 test('remote MCP results keep structuredContent the text only summarizes', async (t) => {
   const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js');
   const { StreamableHTTPServerTransport } =

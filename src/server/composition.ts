@@ -3403,7 +3403,12 @@ async function initializeApplication(
               ...('tool' in connectedDetails ? { mcpTool: connectedDetails.tool } : {}),
             }
           : rawTrustArgs;
-        const unsourced = await sourceCheck.check(turn, action, resolved ?? args, options.seen);
+        const unsourced = await sourceCheck.check(
+          turn,
+          action,
+          connectedDetails ? args : (resolved ?? args),
+          options.seen,
+        );
         const checked = await trust.check(turn, action, trustArgs, options.signal);
         const verdict =
           unsourced.length && !checked.confirm && checked.basis.kind !== 'read'

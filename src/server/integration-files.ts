@@ -26,7 +26,7 @@ export const workspaceFileReference = workspaceFileInput.extend({
     .optional(),
 });
 
-type WorkspaceFileReference = z.infer<typeof workspaceFileReference>;
+export type WorkspaceFileReference = z.infer<typeof workspaceFileReference>;
 
 export function fileDigest(bytes: Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');

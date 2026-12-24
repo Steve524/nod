@@ -25,7 +25,17 @@ import { transaction } from './transaction.ts';
 import { logFailure } from './failure-log.ts';
 import type { createAppGrantVault } from './vault-app-grants.ts';
 import type { TurnRef } from './thread.ts';
-import { isIntegrationFile } from './integration-files.ts';
+import {
+  hasWorkspaceFiles,
+  isIntegrationFile,
+  type WorkspaceFileReference,
+} from './integration-files.ts';
+import {
+  checkWorkspaceAttachments,
+  uploadAttachments,
+  withWorkspaceAttachments,
+  withoutUploadUrls,
+} from './t3-attachments.ts';
 import { redactSecretText } from './redaction.ts';
 import type { AnalyticsEvent, CaptureAnalytics } from './analytics.ts';
 import {
@@ -1255,7 +1265,7 @@ export async function createDiscoveredConnections(
       await assertBinding(row);
       signal?.throwIfAborted();
       return {
-        tools: tools.map((tool) => redact(tool, token) as DiscoveredTool),
+        tools: withWorkspaceAttachments(tools.map((tool) => redact(tool, token) as DiscoveredTool)),
         ...(instructions
           ? { instructions: String(redact(instructions, token)).slice(0, 20_000) }
           : {}),
@@ -1729,6 +1739,7 @@ export async function createDiscoveredConnections(
     turn?: TurnRef,
     signal?: AbortSignal,
     expectedBinding?: string,
+    readFile?: (input: WorkspaceFileReference) => Promise<Uint8Array>,
   ) {
     const { row, call } = await selected(action, args).catch((cause: unknown) => {
       throw Object.assign(cause instanceof Error ? cause : new Error(String(cause)), {
@@ -1778,14 +1789,36 @@ export async function createDiscoveredConnections(
               call.timeoutSeconds,
               signal,
             );
-          } else
-            result = await via(call.path).transport.callTool(
-              call.path.endpoint,
-              headers(call.path, token),
-              call.tool,
-              call.input,
-              signal,
-            );
+          } else {
+            const { endpoint } = call.path;
+            const { transport } = via(call.path);
+            const requestHeaders = headers(call.path, token);
+            let { input } = call;
+            if (hasWorkspaceFiles(input))
+              try {
+                const { upload } = transport;
+                if (!readFile || !upload) throw new Error('Workspace files are unavailable.');
+                input = await uploadAttachments(input, {
+                  read: readFile,
+                  call: (tool, value) =>
+                    transport.callTool(endpoint, requestHeaders, tool, value, signal),
+                  upload: (relative, mimeType, bytes) =>
+                    upload(endpoint, relative, mimeType, bytes, signal),
+                  secret: (value) => secrets.push(value),
+                });
+                await assertBinding(row, expectedBinding);
+                signal?.throwIfAborted();
+              } catch (cause) {
+                throw Object.assign(
+                  error(
+                    `The file upload failed, so nothing was sent: ${withoutUploadUrls(String(hide(cause instanceof Error ? cause.message : String(cause))))}`,
+                    502,
+                  ),
+                  { notRun: true },
+                );
+              }
+            result = await transport.callTool(endpoint, requestHeaders, call.tool, input, signal);
+          }
           if (call.kind === 'cli') {
             const { stdout: _stdout, stderr: _stderr, ...value } = result as ConnectedCliResult;
             return hide(value);
@@ -2033,7 +2066,19 @@ export async function createDiscoveredConnections(
     search,
     servers,
     validate: async (action: string, args: Record<string, unknown>, client?: PoolClient) => {
-      await selected(action, args, client);
+      const { row, call } = await selected(action, args, client);
+      if (client || call.kind !== 'mcp' || !hasWorkspaceFiles(call.input)) return;
+      const { tools } = await catalog(row, call.path);
+      try {
+        checkWorkspaceAttachments(
+          tools.find((tool) => tool.name === call.tool),
+          call.input,
+        );
+      } catch (cause) {
+        throw Object.assign(error(cause instanceof Error ? cause.message : String(cause)), {
+          notRun: true,
+        });
+      }
     },
     execute,
     disconnect,
