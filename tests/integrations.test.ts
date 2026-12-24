@@ -1590,7 +1590,7 @@ test(
           authorization: request.headers.authorization,
         });
         response.statusCode = uploadStatus;
-        response.end(uploadStatus === 204 ? undefined : `Refused ${request.url}`);
+        response.end(uploadStatus === 204 ? undefined : `Refused ${relativeUrl}`);
         return;
       }
       const mcp = new Server({ name: 't3', version: '1' }, { capabilities: { tools: {} } });
