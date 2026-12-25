@@ -17,28 +17,39 @@
 .chat-page .message .message-bubble > .message-body:has(> .message-presentation) > .message-text {
   width: fit-content;
   max-width: 100%;
-  padding: 8px 16px;
-  border-radius: var(--chat-radius);
-  background: var(--message-background);
-}
-
-@media (max-width: 640px) {
-  .chat-page .message .message-bubble > .message-body:has(> .message-presentation) > .message-text {
-    padding: 10px 12px;
-  }
+  background: none;
 }
 
 .chat-page .message .message-row > .message-bubble {
   --message-action-space: calc(3 * var(--chat-action-size) + 2 * var(--chat-action-gap) + 8px);
   max-width: min(calc(100% - var(--message-action-space)), 640px);
 }
+.chat-page .message-assistant .message-row > .message-bubble {
+  --message-action-space: 0px;
+  width: 100%;
+  max-width: 100%;
+}
+.chat-page .message-assistant .message-actions {
+  --chat-action-size: 28px;
+  top: calc(100% - 2px);
+  bottom: auto;
+  left: -6px;
+  padding: 0;
+}
+.chat-page .message-assistant .message-bubble > .message-time {
+  top: calc(100% + 1px);
+  right: 0;
+  bottom: auto;
+  background: none;
+  box-shadow: none;
+}
 
-.chat-page .message .message-bubble > .message-body {
+.chat-page .message-user .message-bubble > .message-body {
   padding: 10px 16px;
 }
 @media (max-width: 640px) {
-  .chat-page .message .message-bubble > .message-body {
-    padding: 10px 12px;
+  .chat-page .message-user .message-bubble > .message-body {
+    padding: 10px 14px;
   }
 }
 
@@ -118,10 +129,7 @@
 .chat-page .message .message-bubble > .message-body:has(> .action-card) > .message-text {
   width: fit-content;
   max-width: 100%;
-  padding: 8px 16px;
-  border-radius: var(--chat-radius);
-  background: var(--color-bg-subtle);
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 .chat-page .message .message-bubble > .message-body:has(> .action-card) > .message-text:empty {
   display: none;

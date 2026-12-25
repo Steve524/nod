@@ -118,3 +118,9 @@
   margin-left: auto;
   white-space: nowrap;
 }
+@media (hover: none) and (pointer: coarse) {
+  .chat-search-keys,
+  .chat-search-help:has(> .chat-search-count:empty) {
+    display: none;
+  }
+}

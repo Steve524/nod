@@ -37,7 +37,7 @@
   margin: 0;
 }
 .schedule-editor-fields input.input {
-  border-radius: var(--radius-full);
+  border-radius: var(--input-radius);
 }
 .schedule-editor-fields textarea {
   min-height: 108px;

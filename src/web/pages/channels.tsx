@@ -577,7 +577,7 @@ export function Channels() {
   }
   return (
     <div className="channels-route">
-      <PageHeader path="/channels" large />
+      <PageHeader path="/channels" />
       <div className="content-page secondary-page channels-page" ref={page}>
         <p className="channel-runtime-note">
           Nod must be running to receive messages. If Nod runs on this computer, keep the computer

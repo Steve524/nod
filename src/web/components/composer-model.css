@@ -46,6 +46,26 @@
   height: 346px;
   min-height: 0;
 }
+@container (max-width: 480px) {
+  .composer-model-family {
+    display: none;
+  }
+}
+@container (max-width: 340px) {
+  .composer-tools {
+    gap: 0;
+  }
+  .composer-model-name {
+    font-size: 12px;
+  }
+  .composer-left .composer-model-trigger {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .composer-model-trigger > .model-provider-logo {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
   .composer-model-effort {
     display: none;

@@ -31,8 +31,8 @@ import {
 import { Tooltip } from '../ui/tooltip';
 import { NodAvatar, BotAvatar } from './bot-avatar';
 import { LiveLine } from './live-line';
+import { SidebarTrigger } from './sidebar-trigger';
 import { sidebarItems } from '../lib/navigation';
-import { SidebarButton } from './page-title';
 import { Button, Dialog, DialogContent, DialogTitle, Loading } from '../ui/ui';
 import { sortSchedules, sortWork, type WorkView } from './bot-work';
 import { RemoveBotDialog } from './remove-bot-dialog';
@@ -356,11 +356,6 @@ export function BotNav({
   const openMenu = (bot: Bot, point: { x: number; y: number }) => setMenu({ bot, point });
   return (
     <nav className="bot-nav" aria-label="Chats">
-      <div className="bot-top">
-        <Button variant="ghost" size="icon" aria-label="New nod" onClick={() => newBot('sidebar')}>
-          <Plus size={16} aria-hidden="true" />
-        </Button>
-      </div>
       <Tooltip
         content={rail ? 'Nod' : undefined}
         detail={nodLine || 'Ask me anything'}
@@ -395,78 +390,74 @@ export function BotNav({
           {nodUnread && <span className="bot-dot" aria-hidden="true" style={dotColor('')} />}
         </a>
       </Tooltip>
+      <div className="bot-top">
+        <h2>Your nods</h2>
+        <Button variant="ghost" size="icon" aria-label="New nod" onClick={() => newBot('sidebar')}>
+          <Plus size={16} aria-hidden="true" />
+        </Button>
+      </div>
       {bots.length > 0 && (
-        <>
-          <hr className="bot-divider" aria-hidden="true" />
-          <BotScroll>
-            <ul className="bot-list" ref={list}>
-              {bots.map((bot) => {
-                const active = bot.id === activeId;
-                const isUnread = !active && unread(bot);
-                const live = botActivity(activity, bot.id);
-                return (
-                  <li
-                    key={bot.id}
-                    data-bot-id={bot.id}
-                    className={fresh.has(bot.id) ? 'bot-fresh' : ''}
-                  >
-                    <Tooltip
-                      content={rail ? bot.name : undefined}
-                      detail={botLine(bot)}
-                      side="right"
+        <BotScroll>
+          <ul className="bot-list" ref={list}>
+            {bots.map((bot) => {
+              const active = bot.id === activeId;
+              const isUnread = !active && unread(bot);
+              const live = botActivity(activity, bot.id);
+              return (
+                <li
+                  key={bot.id}
+                  data-bot-id={bot.id}
+                  className={fresh.has(bot.id) ? 'bot-fresh' : ''}
+                >
+                  <Tooltip content={rail ? bot.name : undefined} detail={botLine(bot)} side="right">
+                    <a
+                      href={botPath(bot.id)}
+                      className="bot-item"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={chatLink(botPath(bot.id))}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        openMenu(bot, { x: event.clientX, y: event.clientY });
+                      }}
+                      onKeyDown={(event: KeyboardEvent) => {
+                        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))
+                          return;
+                        event.preventDefault();
+                        const box = event.currentTarget.getBoundingClientRect();
+                        openMenu(bot, { x: box.left + 24, y: box.bottom });
+                      }}
                     >
-                      <a
-                        href={botPath(bot.id)}
-                        className="bot-item"
-                        aria-current={active ? 'page' : undefined}
-                        onClick={chatLink(botPath(bot.id))}
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          openMenu(bot, { x: event.clientX, y: event.clientY });
-                        }}
-                        onKeyDown={(event: KeyboardEvent) => {
-                          if (
-                            event.key !== 'ContextMenu' &&
-                            !(event.shiftKey && event.key === 'F10')
-                          )
-                            return;
-                          event.preventDefault();
-                          const box = event.currentTarget.getBoundingClientRect();
-                          openMenu(bot, { x: box.left + 24, y: box.bottom });
-                        }}
-                      >
-                        <BotAvatar
-                          name={bot.name}
-                          avatar={bot.avatar}
-                          status={bot.status}
-                          paused={bot.status === 'idle'}
-                          bleed={navBleed}
-                        />
-                        <span className="bot-meta">
-                          <span className="bot-name">{bot.name}</span>
-                          <span className={`bot-sub${isUnread ? ' bot-sub-unread' : ''}`}>
-                            {bot.status === 'working' ? (
-                              <LiveLine item={live} history={false} />
-                            ) : (
-                              botLine(bot)
-                            )}
-                          </span>
+                      <BotAvatar
+                        name={bot.name}
+                        avatar={bot.avatar}
+                        status={bot.status}
+                        paused={bot.status === 'idle'}
+                        bleed={navBleed}
+                      />
+                      <span className="bot-meta">
+                        <span className="bot-name">{bot.name}</span>
+                        <span className={`bot-sub${isUnread ? ' bot-sub-unread' : ''}`}>
+                          {bot.status === 'working' ? (
+                            <LiveLine item={live} history={false} />
+                          ) : (
+                            botLine(bot)
+                          )}
                         </span>
-                        {bot.status === 'working' && <span className="sr-only">Working</span>}
-                        {bot.status === 'needs_you' && <span className="sr-only">Needs you</span>}
-                        {isUnread && (
-                          <span className="bot-dot" style={dotColor(bot.avatar)}>
-                            <span className="sr-only">Unread</span>
-                          </span>
-                        )}
-                      </a>
-                    </Tooltip>
-                  </li>
-                );
-              })}
-            </ul>
-          </BotScroll>
-        </>
+                      </span>
+                      {bot.status === 'working' && <span className="sr-only">Working</span>}
+                      {bot.status === 'needs_you' && <span className="sr-only">Needs you</span>}
+                      {isUnread && (
+                        <span className="bot-dot" style={dotColor(bot.avatar)}>
+                          <span className="sr-only">Unread</span>
+                        </span>
+                      )}
+                    </a>
+                  </Tooltip>
+                </li>
+              );
+            })}
+          </ul>
+        </BotScroll>
       )}
       <div className="bot-foot">
         {sidebarFootItems.map((item) => (
@@ -527,7 +518,7 @@ export function ChatTop({
   const summary = bot ? bot.job || 'No job yet' : 'Your main assistant';
   return (
     <header className="chat-top">
-      <SidebarButton />
+      <SidebarTrigger />
       <h1 className="chat-pill-wrap">
         <button
           type="button"

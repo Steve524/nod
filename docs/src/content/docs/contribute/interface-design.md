@@ -37,35 +37,33 @@ The build can load a sheet in any order once several components import it. Put e
 
 The palette lives in [`src/web/theme.css`](https://github.com/n8n-io/nod/blob/main/src/web/theme.css). Page styles use its variables. Don't add page-specific colors.
 
-| Role                 | Variable                    | Light                    | Dark                  |
-| -------------------- | --------------------------- | ------------------------ | --------------------- |
-| Page                 | `--color-bg-page`           | #fdfdfd                  | `--black` (#191919)   |
-| Sidebar              | `--color-bg-sidebar`        | `--gray-10` (#f8f8f8)    | #1f1f1f               |
-| Cards, panels        | `--color-bg-raised`         | `--gray-0` (#fff)        | `--gray-90` (#242424) |
-| Menus, dialogs       | `--color-bg-overlay`        | `--gray-0` (#fff)        | `--gray-85` (#353535) |
-| Quiet fill           | `--color-bg-subtle`         | `--gray-15` (#f1f1f1)    | `--gray-90` (#242424) |
-| Strong fill, inset   | `--color-bg-strong`         | `--gray-20` (#eaeaea)    | `--gray-85` (#353535) |
-| Inverse fill         | `--color-bg-inverse`        | `--color-text`           | `--color-text`        |
-| Main text            | `--color-text`              | `--black`                | `--white`             |
-| Secondary text       | `--color-text-secondary`    | `--gray-80` (#464646)    | `--gray-30` (#d6d6d6) |
-| Tertiary text        | `--color-text-tertiary`     | `--gray-70` (#676767)    | `--gray-40` (#bfbfbf) |
-| Placeholder text     | `--color-text-placeholder`  | `--gray-60` (#868686)    | `--gray-50` (#a4a4a4) |
-| Text on inverse fill | `--color-text-inverse`      | `--color-bg-page`        | `--color-bg-page`     |
-| Border base          | `--color-base`              | `--black`                | `--white`             |
-| Control outline      | `--color-border`            | 24% base                 | 24% base              |
-| Divider, card edge   | `--color-border-secondary`  | 12% base                 | 12% base              |
-| Quiet card edge      | `--color-border-tertiary`   | 8% base                  | 8% base               |
-| Faintest line        | `--color-border-quaternary` | 6% base                  | 6% base               |
-| Primary action       | `--primary`                 | `--brand-pink` (#ff91ac) | `--brand-pink`        |
-| Text on primary      | `--primary-foreground`      | `--black`                | `--black`             |
-| Selected surface     | `--accent-soft`             | `--pink-10` (#ffe8ec)    | `--pink-80` (#5a0026) |
-| Link and focus       | `--link`, `--ring`          | `--pink-70` (#87003c)    | `--brand-pink`        |
-| Sent message         | `--chat-sent`               | `--pink-20` (#ffd0d9)    | `--pink-80`           |
-| Text on sent message | `--chat-sent-foreground`    | `--black`                | `--white`             |
+| Role                             | Variable                    | Light                    | Dark                  |
+| -------------------------------- | --------------------------- | ------------------------ | --------------------- |
+| Page                             | `--color-bg-page`           | #fcfcfc                  | #0a0a0a               |
+| Sidebar                          | `--color-bg-sidebar`        | #f6f6f7                  | #050505               |
+| Cards, panels                    | `--color-bg-raised`         | #ffffff                  | #131313               |
+| Menus, dialogs                   | `--color-bg-overlay`        | #ffffff                  | #171717               |
+| Quiet fill                       | `--color-bg-subtle`         | #f3f3f5                  | #181818               |
+| Strong fill, inset, sent message | `--color-bg-strong`         | #e7e7ea                  | #242424               |
+| Inverse fill                     | `--color-bg-inverse`        | `--color-text`           | `--color-text`        |
+| Main text                        | `--color-text`              | `--black`                | `--white`             |
+| Secondary text                   | `--color-text-secondary`    | #3f3f46                  | #cfcfcf               |
+| Tertiary text                    | `--color-text-tertiary`     | #6b6b74                  | #989898               |
+| Placeholder text                 | `--color-text-placeholder`  | #71717a                  | #858585               |
+| Text on inverse fill             | `--color-text-inverse`      | `--color-bg-page`        | `--color-bg-page`     |
+| Control outline                  | `--color-border`            | #d4d4d8                  | 13% white             |
+| Divider, card edge               | `--color-border-secondary`  | #e4e4e7                  | 8% white              |
+| Quiet card edge                  | `--color-border-tertiary`   | #f4f4f5                  | 6% white              |
+| Faintest line                    | `--color-border-quaternary` | #f4f4f5                  | 4% white              |
+| Primary action                   | `--primary`                 | `--brand-pink` (#ff91ac) | `--brand-pink`        |
+| Text on primary                  | `--primary-foreground`      | `--black`                | `--black`             |
+| Selected navigation              | `--nav-active`              | #ffffff with a hairline  | #1c1c1c               |
+| Accent tint                      | `--accent-soft`             | `--pink-10` (#ffe8ec)    | `--pink-80` (#5a0026) |
+| Link and focus                   | `--link`, `--ring`          | `--pink-70` (#87003c)    | `--brand-pink`        |
 
-Borders mix `--color-base` with transparency, so the same border reads correctly on the page, raised panels and dialogs. Pick a border by strength and don't write a gray step for a line.
+Dark-theme borders are transparent white, so the same border reads correctly on the page, raised panels and dialogs. Pick a border by strength and don't write a gray step for a line.
 
-In a bot's chat, `.app-shell` carries `data-tone` with its 3D avatar's color, and `src/web/tones.css` derives the accent, link, primary, sent-bubble, selection, focus and pink chart variables from it, while the page and background colors stay neutral. So a chat element follows the bot's color only if it uses these variables: never write `--brand-pink`, a `--pink-*` step or a pink hex in chat UI. Color text and icons with `--accent` or `--link`, not `--primary`, which is a fill and is too light for text in several avatar colors.
+In a bot's chat, `.app-shell` carries `data-tone` with its 3D avatar's color, and `src/web/tones.css` derives the accent, link, primary, selection, focus and pink chart variables from it, while the page and background colors stay neutral. So a chat element follows the bot's color only if it uses these variables: never write `--brand-pink`, a `--pink-*` step or a pink hex in chat UI. Color text and icons with `--accent` or `--link`, not `--primary`, which is a fill and is too light for text in several avatar colors.
 
 Use black text on brand pink. Brand pink text doesn't have enough contrast on a light surface, so light-theme links and keyboard focus use deep pink, `--pink-70`.
 
@@ -82,33 +80,34 @@ Native charts use the [brand's pink and neutral palette](https://guidelines.n8n.
 
 ## Type
 
-On macOS, the interface uses the system font, San Francisco. On other systems it uses Inter Variable, which Nod serves from `public/fonts`. Code uses SF Mono in Safari, Menlo in other macOS browsers and the desktop app, and Geist Mono everywhere else. Inter and Geist Mono use the SIL Open Font License. Use regular weight for body text and medium for headings. Use `--font-sans` and `--font-mono` from `src/web/base.css` instead of naming a font.
+On macOS, the interface uses the system font, San Francisco. On other systems it uses Inter Variable, which Nod serves from `public/fonts`. Code uses SF Mono in Safari, Menlo in other macOS browsers and the desktop app, and Geist Mono everywhere else. Inter and Geist Mono use the SIL Open Font License. Use regular weight for body text, medium for labels and semibold for titles. Use `--font-sans` and `--font-mono` from `src/web/base.css` instead of naming a font.
 
 For web startup, Nod uses a small copy of Geist Mono from `src/web/fonts`. It contains basic Latin characters and common symbols. When a character needs the full font, Nod switches the entire family to that font. This keeps letter spacing consistent within a word. The desktop app uses the full font directly. Browsers download Inter only on systems that don't have the macOS system font.
 
 Let the operating system control font smoothing in the desktop app, the setup window and document previews. Check text at the default zoom level.
 
-| Use                         | Size                   | Line height            |
-| --------------------------- | ---------------------- | ---------------------- |
-| Page title                  | 32 px; 28 px on phones | 36 px; 32 px on phones |
-| Sign-in story title         | 40 px                  | 42 px                  |
-| Message and long text       | 16 px                  | 1.6                    |
-| Control and supporting text | 14 px                  | At least 18 px         |
-| Small graphic detail        | 10 px                  | At least 14 px         |
+| Use                         | Size                              | Line height         |
+| --------------------------- | --------------------------------- | ------------------- |
+| Page title                  | 22 px; 17 px in the phone top bar | At least 24 px      |
+| Empty conversation title    | 26 px; 24 px on phones            | 1.2                 |
+| Sign-in story title         | 40 px                             | 42 px               |
+| Message and long text       | 16 px; 15 px on phones            | 1.6; 1.55 on phones |
+| Control and supporting text | 14 px                             | At least 18 px      |
+| Small graphic detail        | 10 px                             | At least 14 px      |
 
 Turn on standard ligatures, balance short headings, and let paragraphs wrap naturally. Keep code, passwords, URLs and user content in their original case. Don't apply the brand's uppercase capsule style to technical data.
 
 ## Spacing and shape
 
-| Rule           | Value                                                                                               |
-| -------------- | --------------------------------------------------------------------------------------------------- |
-| Layout spacing | 8 px steps; 4 px and 12 px for small controls and details                                           |
-| Corners        | 8 px for controls, 12 px for content, 16 px for dialogs; fully round for dots, avatars and switches |
-| Content width  | Pages up to 1184 px, chat up to 880 px                                                              |
-| Phone inset    | 16 px                                                                                               |
-| Depth          | Borders and space for lists; shadows for menus, dialogs and the composer                            |
+| Rule           | Value                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout spacing | 8 px steps; 4 px and 12 px for small controls and details                                                                                                                                     |
+| Corners        | 8 px for controls, 10 px for fields, 14 px for cards, 16 px for dialogs, 18 px for sent messages and the composer; fully round for dots, avatars, switches, status labels and the send button |
+| Content width  | Pages up to 960 px, chat up to 800 px including its padding                                                                                                                                   |
+| Phone inset    | 16 px                                                                                                                                                                                         |
+| Depth          | Borders and space for lists; shadows for menus, dialogs and the composer                                                                                                                      |
 
-Page padding changes with the available width. Pages share one title size, and actions align with the page heading.
+Page padding changes with the available width. Every page uses `PageHeader`, which holds the title, the page's actions and the phone sidebar button. On phones, group rows of the same kind in one bordered list with dividers, and let a row of filters scroll sideways instead of wrapping.
 
 Leave 8 px before a file preview that follows reply text or an action card in the same message.
 
@@ -118,9 +117,9 @@ Leave 8 px before a file preview that follows reply text or an action card in th
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Icon set           | [n8n icons](https://n8n-icons.vercel.app/) from `src/web/ui/icons.tsx`; Lucide only where the set has no icon yet                     |
 | Icon sizes         | The 12 px drawing at 14 px and below, the 16 px drawing up to 18 px, scaled to 28 px for sidebar navigation; page titles have no icon |
-| Icon style         | Outline by default, Solid for the selected navigation item; neutral color, pink for selected navigation, state colors on status icons |
+| Icon style         | Outline and neutral, with state colors on status icons                                                                                |
 | Connected services | Logos keep their official colors                                                                                                      |
-| Dot grid           | 24 px, only on the sign-in story and the empty conversation. Never in messages, tables, forms, app lists or Settings.                 |
+| Dot grid           | 24 px, only on the sign-in story                                                                                                      |
 
 Don't show a construction grid. Keep the existing reduced-motion behaviour. The brand guide doesn't define motion for product interfaces yet.
 
@@ -144,7 +143,7 @@ Use `isPrimaryModifier` for Command on macOS and Control on Windows and Linux. G
 
 ## Shared tabs and action menus
 
-Use `Tabs` for switching between related panels. Apps and workbook sheets use pills; Settings and diagnostics use the underline variant. The component owns selection, focus and arrow-key navigation. Pages own the content and can refuse a tab change while an edit needs saving. Keep page-specific tab styles to layout and spacing.
+Use `Tabs` for switching between related panels. Apps and workbook sheets use the filled variant; diagnostics use the underline variant. The component owns selection, focus and arrow-key navigation. Pages own the content and can refuse a tab change while an edit needs saving. Keep page-specific tab styles to layout and spacing.
 
 Use `ActionMenu` for a button that opens a list of actions or choices. It shares menu spacing, selection, disabled states, keyboard navigation, dismissal and focus return. Menus that open from somewhere other than one button, such as the message, microphone and voice menus, build on `useActionMenu`, `ActionMenuPopup` and `ActionMenuItem` so they keep the same Tab, Escape and focus-return rules while adding their own context-click, recording, search and permission behavior.
 
@@ -161,11 +160,11 @@ Use `Select` from `ui/select.tsx` for a short list where one option is picked, a
 
 | Surface                   | Rule                                                                                                               |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Shell                     | Neutral sidebar, pink selection, quiet utility controls                                                            |
-| Chat                      | Neutral received bubbles, pink sent bubbles, readable tables and files                                             |
-| Composer                  | Clear boundary, visible focus, one primary send action                                                             |
+| Shell                     | Quiet neutral sidebar, neutral selection; a drawer on phones                                                       |
+| Chat                      | Nod's replies as plain text across the column, neutral bubbles for the owner's messages, readable tables and files |
+| Composer                  | One floating surface with a hairline edge, visible focus, one primary send action                                  |
 | Scheduled work            | Shared title, row spacing and action height; each schedule contains its details and run history                    |
-| Apps and channels         | Neutral cards, visible connection state, consistent controls                                                       |
+| Apps and channels         | Neutral cards, one grouped list on phones, visible connection state, consistent controls                           |
 | Vault                     | Clear selection, fields and error states; secure forms preserved; one summary line and the ways to add while empty |
 | Usage                     | Standard setting rows and one split bar; activity in a subpage                                                     |
 | Sign-in                   | Plain capability text, pink sign-in action, one inset story panel                                                  |

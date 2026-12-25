@@ -623,7 +623,7 @@ export function Apps({
   }
   return (
     <div className="apps-route">
-      <PageHeader path="/apps" large>
+      <PageHeader path="/apps">
         <SearchField
           className="page-header-search"
           inputRef={appSearch}

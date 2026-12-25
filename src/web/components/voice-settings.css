@@ -166,7 +166,7 @@
   flex: none;
   padding: 5px 10px;
   gap: 5px;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-radius);
   background: var(--color-bg-subtle);
   font-size: 12px;
 }

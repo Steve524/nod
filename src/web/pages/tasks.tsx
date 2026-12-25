@@ -33,6 +33,7 @@ import { Button, Loading, Notice } from '../ui/ui';
 import { MessageText } from '../components/message';
 import { focusMessage, botPath } from '../lib/bots';
 import { usePageData } from '../hooks/use-page-data';
+import { PageHeader } from '../components/page-title';
 import { captureAnalytics } from '../lib/analytics';
 import { desktopRuntimeAvailable } from '../lib/desktop';
 import { formatDateTime, useDateFormat } from '../lib/date-format';
@@ -467,78 +468,46 @@ export function Scheduled({
   }, [shouldOpenInactive, showInactiveByDefault]);
   const empty = Boolean(schedules.data && !schedules.data.length);
   return (
-    <div className="content-page secondary-page tasks-page">
-      <PlanToast />
-      <header className="page-heading secondary-heading">
-        <div className="secondary-heading-actions">
+    <div className="tasks-route">
+      <PageHeader path="/tasks">
+        <div className="tasks-actions">
           <Button variant="ghost" size="sm" onClick={() => onAsk('Show my rules')}>
             Rules
           </Button>
           <TrustPreview />
-          {!empty && <NewPlan onAsk={onAsk} />}
         </div>
-      </header>
-      {desktopRuntimeAvailable() && (
-        <p className="schedule-computer-note">
-          Scheduled tasks don't run while your computer is off or asleep.
-        </p>
-      )}
-      {schedules.error && (
-        <LoadError
-          what="schedules"
-          error={schedules.error}
-          refreshing={schedules.refreshing}
-          retry={schedules.refresh}
-        />
-      )}
-      {tasks.error && (
-        <LoadError
-          what="tasks"
-          error={tasks.error}
-          refreshing={tasks.refreshing}
-          retry={tasks.refresh}
-        />
-      )}
-      {!schedules.data ? (
-        schedules.loading && <Pending label="Loading schedules…" />
-      ) : (
-        <>
-          {upcoming.length ? (
-            <div className="schedule-list">
-              {upcoming.map((schedule) => (
-                <ScheduleRow
-                  key={schedule.id}
-                  schedule={schedule}
-                  activity={activity}
-                  onAsk={onAsk}
-                />
-              ))}
-            </div>
-          ) : empty ? (
-            <section className="schedule-empty" aria-labelledby="schedule-empty-title">
-              <span className="schedule-empty-icon" aria-hidden="true">
-                <CalendarClock size={18} />
-              </span>
-              <div className="schedule-empty-text">
-                <h2 id="schedule-empty-title">Create your first schedule</h2>
-                <p>
-                  Set up a reminder, a regular summary or a check-in. Nod will help you work out
-                  what to do and when.
-                </p>
-              </div>
-              <NewPlan onAsk={onAsk} />
-            </section>
-          ) : (
-            <p className="muted">No upcoming schedules.</p>
-          )}
-          {inactive.length > 0 && (
-            <details className="schedule-inactive" ref={inactiveGroup} open={showInactiveByDefault}>
-              <summary>
-                Inactive <span>{inactive.length}</span>
-                <ChevronDown size={16} aria-hidden="true" />
-              </summary>
+        {!empty && <NewPlan onAsk={onAsk} />}
+      </PageHeader>
+      <div className="content-page secondary-page tasks-page">
+        <PlanToast />
+        {desktopRuntimeAvailable() && (
+          <p className="schedule-computer-note">
+            Scheduled tasks don't run while your computer is off or asleep.
+          </p>
+        )}
+        {schedules.error && (
+          <LoadError
+            what="schedules"
+            error={schedules.error}
+            refreshing={schedules.refreshing}
+            retry={schedules.refresh}
+          />
+        )}
+        {tasks.error && (
+          <LoadError
+            what="tasks"
+            error={tasks.error}
+            refreshing={tasks.refreshing}
+            retry={tasks.refresh}
+          />
+        )}
+        {!schedules.data ? (
+          schedules.loading && <Pending label="Loading schedules…" />
+        ) : (
+          <>
+            {upcoming.length ? (
               <div className="schedule-list">
-                {inactive.map((schedule) => (
+                {upcoming.map((schedule) => (
                   <ScheduleRow
                     key={schedule.id}
                     schedule={schedule}
@@ -547,31 +516,69 @@ export function Scheduled({
                   />
                 ))}
               </div>
-            </details>
-          )}
-        </>
-      )}
-      {open.length > 0 && (
-        <div className="saved-plan-list open-task-list">
-          {open.map((task) => (
-            <TaskCard key={task.id} task={task} />
-          ))}
-        </div>
-      )}
-      {finished.length > 0 && (
-        <details className="schedule-inactive">
-          <summary>
-            Finished <span>{finished.length}</span>
-            <ChevronDown size={16} aria-hidden="true" />
-          </summary>
-          <div className="saved-plan-list">
-            {finished.map((task) => (
+            ) : empty ? (
+              <section className="schedule-empty" aria-labelledby="schedule-empty-title">
+                <span className="schedule-empty-icon" aria-hidden="true">
+                  <CalendarClock size={18} />
+                </span>
+                <div className="schedule-empty-text">
+                  <h2 id="schedule-empty-title">Create your first schedule</h2>
+                  <p>
+                    Set up a reminder, a regular summary or a check-in. Nod will help you work out
+                    what to do and when.
+                  </p>
+                </div>
+                <NewPlan onAsk={onAsk} />
+              </section>
+            ) : (
+              <p className="muted">No upcoming schedules.</p>
+            )}
+            {inactive.length > 0 && (
+              <details
+                className="schedule-inactive"
+                ref={inactiveGroup}
+                open={showInactiveByDefault}
+              >
+                <summary>
+                  Inactive <span>{inactive.length}</span>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                <div className="schedule-list">
+                  {inactive.map((schedule) => (
+                    <ScheduleRow
+                      key={schedule.id}
+                      schedule={schedule}
+                      activity={activity}
+                      onAsk={onAsk}
+                    />
+                  ))}
+                </div>
+              </details>
+            )}
+          </>
+        )}
+        {open.length > 0 && (
+          <div className="saved-plan-list open-task-list">
+            {open.map((task) => (
               <TaskCard key={task.id} task={task} />
             ))}
           </div>
-        </details>
-      )}
-      {schedules.data && <ScheduleIdeas first={empty} onAsk={onAsk} />}
+        )}
+        {finished.length > 0 && (
+          <details className="schedule-inactive">
+            <summary>
+              Finished <span>{finished.length}</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="saved-plan-list">
+              {finished.map((task) => (
+                <TaskCard key={task.id} task={task} />
+              ))}
+            </div>
+          </details>
+        )}
+        {schedules.data && <ScheduleIdeas first={empty} onAsk={onAsk} />}
+      </div>
     </div>
   );
 }

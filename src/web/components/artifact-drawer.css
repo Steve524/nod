@@ -233,7 +233,7 @@
   display: inline-flex;
   margin-right: 8px;
   padding: 2px;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-radius);
   background: var(--control);
 }
 
@@ -244,7 +244,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: 6px;
   background: transparent;
   color: var(--color-text-tertiary);
   font: inherit;

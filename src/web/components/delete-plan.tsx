@@ -37,7 +37,7 @@ export function DeletePlan({ id, title }: { id: string; title: string }) {
     );
     void pageDataCache.refresh(schedulesPath, true);
     queueMicrotask(() =>
-      document.querySelector<HTMLButtonElement>('.secondary-heading button')?.focus(),
+      document.querySelector<HTMLButtonElement>('.tasks-actions button')?.focus(),
     );
   }
   async function verify(controller: AbortController, accountVersion: number, checked = false) {
