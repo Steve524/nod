@@ -1,24 +1,33 @@
 @import './password-input.css';
 
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: 1px solid transparent;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-radius);
   font-size: var(--text-control);
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    scale 140ms ease;
+}
+.button:active:not(:disabled, [aria-haspopup]) {
+  scale: 0.97;
 }
 .button-default {
   min-height: var(--control-height);
-  padding: 8px 24px;
+  padding: 6px 14px;
 }
 .button-sm {
   min-height: var(--control-height-sm);
-  padding: 4px 16px;
+  padding: 4px 11px;
   font-size: var(--text-control);
 }
 .button-icon {
@@ -30,6 +39,7 @@
 .button-primary {
   background: var(--primary);
   color: var(--primary-foreground);
+  box-shadow: var(--control-highlight);
 }
 .button-primary:hover:not(:disabled) {
   background: var(--primary-hover);
@@ -38,13 +48,15 @@
   background: var(--primary-pressed);
 }
 .button-secondary {
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--color-border-secondary);
+  background: var(--control);
+  color: var(--control-foreground);
 }
 .button-secondary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-soft), var(--accent) 8%);
+  background: var(--control-hover);
 }
 .button-outline {
+  border-color: var(--color-border-secondary);
   background: var(--control);
   color: var(--control-foreground);
 }
@@ -189,14 +201,14 @@
 }
 .filter-chips {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
 .filter-chip {
+  flex: none;
   height: 32px;
-  padding: 0 14px;
-  border-radius: 999px;
+  padding: 0 11px;
+  border-radius: var(--control-radius);
   color: var(--color-text-tertiary);
   font-size: var(--text-control);
   font-weight: 500;
@@ -228,5 +240,23 @@
   }
   .switch::after {
     inset: -10px -4px;
+  }
+}
+@media (max-width: 640px) {
+  .filter-chips {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-chip {
+    height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button:active:not(:disabled, [aria-haspopup]) {
+    scale: none;
   }
 }

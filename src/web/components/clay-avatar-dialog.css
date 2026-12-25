@@ -21,8 +21,8 @@
 
 .clay-dialog-head h2 {
   margin: 0;
-  font-size: 24px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -121,6 +121,7 @@
 }
 
 .clay-group {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -184,7 +185,7 @@
 .clay-swatch input:checked + i {
   box-shadow:
     0 0 0 3px var(--color-bg-raised),
-    0 0 0 5px var(--color-border-secondary);
+    0 0 0 5px var(--color-text-secondary);
 }
 
 .clay-swatch input:focus-visible + i {
@@ -293,7 +294,7 @@
 .clay-dialog-foot .button {
   height: 40px;
   padding: 0 22px;
-  border-radius: 999px;
+  border-radius: var(--control-radius);
 }
 
 .clay-dialog-foot {
@@ -306,7 +307,7 @@
 
 @media (max-width: 680px) {
   .clay-dialog-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
   }
   .clay-dialog-body {
@@ -318,5 +319,6 @@
   .clay-dialog-options {
     overflow-y: visible;
     padding: 0;
+    scrollbar-gutter: auto;
   }
 }

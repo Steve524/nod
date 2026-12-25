@@ -270,7 +270,7 @@ export function AccountSettings({
           initialFocus={() => document.getElementById(`${id}-${selected.id}`)}
           finalFocus={false}
         >
-          <DialogTitle className="sr-only">Settings</DialogTitle>
+          <DialogTitle className="settings-title">Settings</DialogTitle>
           <SettingsNav active={section} onSection={onSection} />
           <div className="settings-main">
             <div className="settings-scroll" ref={content}>

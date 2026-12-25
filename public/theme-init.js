@@ -9,5 +9,5 @@
   document.documentElement.style.colorScheme = theme;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme === 'dark' ? '#000000' : '#fafafa');
+    ?.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#fcfcfc');
 })();

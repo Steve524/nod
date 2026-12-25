@@ -226,9 +226,9 @@ a svg {
 .server-access-header h1 {
   color: var(--color-text);
   font-size: var(--text-title);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
 }
 
 .server-access-header p {

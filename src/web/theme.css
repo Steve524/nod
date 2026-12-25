@@ -21,19 +21,21 @@
   --brand-pink: #ff91ac;
   --pink-70: #87003c;
   --pink-80: #5a0026;
-  --color-bg-page: #fafafa;
-  --color-bg-sidebar: #f4f4f5;
+  --color-bg-page: #fcfcfc;
+  --color-bg-sidebar: #f6f6f7;
   --color-bg-inverse: var(--color-text);
   --color-bg-raised: #ffffff;
   --color-bg-overlay: #ffffff;
-  --color-bg-subtle: #f4f4f5;
-  --color-bg-strong: #e4e4e7;
-  --hover: #e4e4e7;
-  --nav-hover: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  --color-bg-subtle: #f3f3f5;
+  --color-bg-strong: #e7e7ea;
+  --hover: #ededf0;
+  --nav-hover: color-mix(in srgb, var(--color-text) 5%, transparent);
+  --nav-active: var(--color-bg-raised);
+  --nav-ring: inset 0 0 0 1px var(--color-border-secondary), 0 1px 2px var(--shadow-color);
   --color-text: var(--black);
   --color-text-secondary: #3f3f46;
-  --color-text-tertiary: #71717a;
-  --color-text-placeholder: #a1a1aa;
+  --color-text-tertiary: #6b6b74;
+  --color-text-placeholder: #71717a;
   --color-text-inverse: var(--color-bg-page);
   --color-base: var(--black);
   --color-border: #d4d4d8;
@@ -97,53 +99,60 @@
   --shadow-color: color-mix(in srgb, var(--black) 4%, transparent);
   --image-overlay: color-mix(in srgb, var(--black) 85%, transparent);
   --image-foreground: var(--white);
+  --segment: var(--color-bg-raised);
   --shadow-sm: 0 1px 3px var(--shadow-color);
-  --shadow-composer: 0 4px 20px color-mix(in srgb, var(--black) 4%, transparent);
+  --shadow-composer: 0 1px 2px rgb(0 0 0 / 5%), 0 12px 32px -16px rgb(0 0 0 / 14%);
   --shadow-composer-focus: 0 4px 20px color-mix(in srgb, var(--black) 8%, transparent);
   --border-composer-focus: color-mix(in srgb, var(--color-border-secondary), var(--color-text) 8%);
   --shadow-menu: 0 12px 32px var(--shadow-overlay), 0 2px 8px var(--shadow-color);
   --shadow-dialog: 0 24px 80px var(--shadow-overlay);
   --control-radius: 8px;
-  --input-radius: 12px;
+  --input-radius: 10px;
   --radius-full: 400px;
-  --card-radius: 12px;
-  --chat-radius: 22px;
+  --card-radius: 14px;
+  --chat-radius: 18px;
   --dialog-radius: 16px;
-  --control-height: 40px;
+  --control-height: 36px;
   --control-height-sm: 32px;
-  --input-height: 40px;
+  --input-height: 36px;
   --menu-radius: 12px;
   --menu-item-radius: 8px;
   --text-body: 16px;
   --text-control: 14px;
-  --text-title: 32px;
+  --text-title: 26px;
   --page-inline: clamp(24px, 4vw, 48px);
-  --page-width: 1184px;
-  --chat-width: 880px;
+  --page-width: 960px;
+  --chat-width: 800px;
   --chat-action-size: 32px;
   --chat-action-gap: 4px;
   --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-reveal: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-travel: cubic-bezier(0.65, 0, 0.35, 1);
-  --glass: color-mix(in srgb, var(--color-bg-raised) 78%, transparent);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --control-highlight: inset 0 1px rgb(255 255 255 / 22%), 0 1px 2px rgb(0 0 0 / 10%);
+  --topbar-height: 52px;
+  --glass: color-mix(in srgb, var(--color-bg-raised) 82%, transparent);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
   --link-hover: var(--pink-20);
-  --color-bg-page: #000;
-  --color-bg-sidebar: #18181b;
-  --color-bg-raised: #18181b;
-  --color-bg-overlay: #27272a;
-  --color-bg-subtle: #18181b;
-  --color-bg-strong: #27272a;
-  --hover: #27272a;
+  --color-bg-page: #0a0a0a;
+  --color-bg-sidebar: #050505;
+  --color-bg-raised: #131313;
+  --color-bg-overlay: #171717;
+  --color-bg-subtle: #181818;
+  --color-bg-strong: #242424;
+  --hover: #1f1f1f;
+  --nav-active: #1c1c1c;
+  --nav-ring: none;
+  --segment: #2b2b2b;
   --color-text: var(--white);
-  --color-text-secondary: #d4d4d8;
-  --color-text-tertiary: #a1a1aa;
-  --color-text-placeholder: #71717a;
+  --color-text-secondary: #cfcfcf;
+  --color-text-tertiary: #989898;
+  --color-text-placeholder: #858585;
   --color-base: var(--white);
-  --color-border: rgb(255 255 255 / 14%);
+  --color-border: rgb(255 255 255 / 13%);
   --color-border-secondary: rgb(255 255 255 / 8%);
   --color-border-tertiary: rgb(255 255 255 / 6%);
   --color-border-quaternary: rgb(255 255 255 / 4%);
@@ -153,10 +162,10 @@
   --accent-border: var(--pink-70);
   --chat-sent: var(--pink-80);
   --chat-sent-foreground: var(--white);
-  --control: color-mix(in srgb, var(--white) 12%, transparent);
-  --control-hover: color-mix(in srgb, var(--white) 20%, transparent);
-  --control-active: color-mix(in srgb, var(--white) 16%, transparent);
-  --input-background: var(--black);
+  --control: color-mix(in srgb, var(--white) 8%, transparent);
+  --control-hover: color-mix(in srgb, var(--white) 13%, transparent);
+  --control-active: color-mix(in srgb, var(--white) 10%, transparent);
+  --input-background: #101010;
   --input-hover: var(--gray-70);
   --switch-off: var(--gray-60);
   --switch-on-accent: 100%;
@@ -188,7 +197,7 @@
   --overlay: color-mix(in srgb, var(--black) 72%, transparent);
   --shadow-overlay: #00000059;
   --shadow-color: #00000026;
-  --shadow-composer: 0 4px 20px #00000033;
+  --shadow-composer: 0 14px 32px -18px rgb(0 0 0 / 75%);
   --shadow-composer-focus: 0 4px 20px #00000059;
 }
 
@@ -199,7 +208,9 @@
 @media (max-width: 640px) {
   :root {
     --page-inline: 16px;
-    --text-title: 28px;
+    --text-title: 24px;
+    --control-height: 40px;
+    --control-height-sm: 36px;
   }
 }
 
@@ -217,7 +228,7 @@ body {
   background: var(--color-bg-page);
 }
 .opening-frame > header {
-  height: 50px;
+  height: var(--topbar-height);
   border-bottom: 1px solid var(--color-border-secondary);
 }
 .opening-frame > p {

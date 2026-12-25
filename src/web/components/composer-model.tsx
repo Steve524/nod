@@ -29,6 +29,7 @@ export default function ComposerModel({ chat }: { chat?: Bot }) {
       </Button>
     );
   const { selected, source, model } = currentModel(data, chat);
+  const family = /^\S+(?=\s+\S)/.exec(model?.name ?? '')?.[0] ?? '';
   const effort = selected && model && model.efforts.length > 1 ? effortNames[selected.effort] : '';
   const fast = !!(selected?.fast && model?.fast);
   return (
@@ -45,7 +46,10 @@ export default function ComposerModel({ chat }: { chat?: Bot }) {
           .join(', ')}
       >
         {source && model && <ModelProviderLogo provider={source.provider} />}
-        <span className="composer-model-name">{model?.name ?? 'Choose a model'}</span>
+        <span className="composer-model-name">
+          {family && <span className="composer-model-family">{family} </span>}
+          {model ? model.name.slice(family.length).trim() : 'Choose a model'}
+        </span>
         {effort && <span className="composer-model-effort">{effort}</span>}
         {fast && <Zap size={12} solid />}
         <ChevronDown size={12} />

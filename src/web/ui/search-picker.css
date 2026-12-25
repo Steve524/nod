@@ -1,6 +1,6 @@
 .search-picker-trigger {
   min-width: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-radius);
 }
 .search-picker-trigger:where(.input) {
   width: 100%;

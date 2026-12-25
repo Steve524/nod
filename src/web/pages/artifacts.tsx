@@ -155,7 +155,8 @@ function ArtifactCards({
                 <span className="artifacts-card-details">
                   <span className="artifacts-card-title">{entry.title}</span>
                   <span className="artifacts-card-meta">
-                    {typeLabels[entry.type]} · Version {entry.version} ·{' '}
+                    <span className="artifacts-card-type">{typeLabels[entry.type]} · </span>
+                    {entry.version > 1 && `Version ${entry.version} · `}
                     <time dateTime={entry.createdAt}>
                       {formatDateTime(entry.createdAt, format)}
                     </time>
@@ -339,7 +340,7 @@ export function Artifacts({
       onArtifactSaved={handleArtifactSaved}
     >
       <div className="artifacts-scroll">
-        <PageHeader path="/artifacts" large>
+        <PageHeader path="/artifacts">
           <SearchField
             className="page-header-search"
             type="search"

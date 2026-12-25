@@ -108,7 +108,7 @@
   height: 32px;
   min-height: 32px;
   padding: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-radius);
   color: var(--color-text-tertiary);
   opacity: 1;
 }

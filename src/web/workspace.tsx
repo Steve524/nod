@@ -18,7 +18,7 @@ import { usePageData } from './hooks/use-page-data';
 import { Button, Notice } from './ui/ui';
 import { ChatSkeleton } from './components/startup';
 import { Sidebar } from './components/sidebar';
-import { PageHeader, pagesWithOwnHeader } from './components/page-title';
+import { PageHeader } from './components/page-title';
 import { useSleepNotice } from './components/sleep-notice';
 import { navigate, replaceNavigation, sidebarItems } from './lib/navigation';
 import { preparedWorkId } from '../shared/app-links';
@@ -316,7 +316,9 @@ export default function WorkspaceView({
           <div className="workspace-frame">
             <div className="workspace-body">
               <main id="workspace" className="main-workspace" tabIndex={-1}>
-                {!pagesWithOwnHeader.has(path) && <PageHeader path={path} />}
+                {!openBot && !sidebarItems.some((item) => item.path === path) && (
+                  <PageHeader path={path} />
+                )}
                 <Suspense fallback={<ChatSkeleton />}>
                   {(path === '/' || chatVisited) && (
                     <div className="chat-route chat-surface" hidden={path !== '/'}>

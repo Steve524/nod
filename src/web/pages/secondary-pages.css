@@ -120,17 +120,6 @@
   .secondary-heading-actions {
     gap: 0;
   }
-  .tasks-page .secondary-heading {
-    flex-wrap: wrap;
-  }
-  .tasks-page .secondary-heading-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    margin-left: auto;
-  }
-  .tasks-page .secondary-heading-actions > .button-ghost {
-    padding-inline: 8px;
-  }
 }
 .statement-summary {
   color: var(--color-text-tertiary);

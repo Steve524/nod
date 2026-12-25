@@ -87,7 +87,7 @@
   height: var(--chat-action-size);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: 6px;
   background: transparent;
   color: var(--color-text-tertiary);
   cursor: pointer;
@@ -296,14 +296,23 @@ button.message-work:is(:hover, :focus-visible) {
 .message-copy-block {
   position: relative;
 }
+.message-copy-block:has(table) {
+  width: fit-content;
+  max-width: 100%;
+  padding-right: 34px;
+}
 .copy-block {
+  position: absolute;
+  top: 6px;
+  right: 4px;
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  padding: 4px;
+  padding: 6px;
   border: 0;
-  color: var(--color-text-secondary);
-  background: transparent;
+  border-radius: 6px;
+  color: var(--color-text-tertiary);
+  background: none;
   cursor: pointer;
 }
 .selection-reply {

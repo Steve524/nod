@@ -1,4 +1,4 @@
-.sidebar-rail {
+.sidebar.sidebar-rail {
   width: 86px;
   padding-right: 8px;
   padding-left: max(8px, env(safe-area-inset-left, 0px));

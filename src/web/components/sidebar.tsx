@@ -145,9 +145,13 @@ export function Sidebar({
     <>
       <aside
         ref={aside}
-        className={`sidebar${rail ? ' sidebar-rail' : ''}`}
+        className={`sidebar${rail ? (mobile ? ' sidebar-closed' : ' sidebar-rail') : ''}`}
         aria-label="Sidebar"
         style={{ ['--sidebar-width' as string]: `${width}px` }}
+        onClick={(event) => {
+          const link = (event.target as Element).closest('a, button');
+          if (link && event.currentTarget.contains(link)) setDrawerOpen(false);
+        }}
       >
         {nav}
       </aside>

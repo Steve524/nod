@@ -37,7 +37,12 @@
   text-overflow: ellipsis;
 }
 .work-row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-weight: 500;
+  line-height: 20px;
+  white-space: normal;
 }
 .work-row-line {
   color: var(--color-text-tertiary);

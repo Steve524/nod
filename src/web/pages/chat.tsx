@@ -236,7 +236,12 @@ function TaskLine({ task, item, bot }: { task: Task; item?: Activity; bot?: Bot 
         onClick={() => openTask(task, bot?.id)}
       >
         <span className="working-task-title">{asking ? askWords(task) : task.title}</span>
-        {step && <span className="working-task-step"> · {step}</span>}
+        {step && (
+          <span className="working-task-step">
+            <span className="working-task-separator"> · </span>
+            {step}
+          </span>
+        )}
       </button>
     </Tooltip>
   );

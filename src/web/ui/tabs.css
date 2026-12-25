@@ -14,9 +14,9 @@
   justify-content: center;
   gap: 8px;
   min-height: var(--control-height);
-  padding: 8px 16px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--color-text-tertiary);
   font: inherit;
@@ -30,7 +30,7 @@
   color: var(--color-text);
 }
 .tabs-tab[data-active] {
-  background: var(--accent-soft);
+  background: var(--color-bg-strong);
   color: var(--color-text);
   font-weight: 500;
 }
@@ -56,7 +56,7 @@
 }
 .tabs-tab[data-active] .tabs-count {
   background: var(--color-bg-raised);
-  color: var(--accent);
+  color: var(--color-text-secondary);
 }
 .tabs-underline {
   align-items: stretch;
