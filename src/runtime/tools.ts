@@ -1004,8 +1004,9 @@ export const toolDefinitions = {
               Type.Null(),
               Type.Object(
                 {
-                  kind: literals(['url_change', 'file_exists']),
+                  kind: literals(['url_change', 'file_exists', 't3_thread']),
                   target: Type.String({ minLength: 1, maxLength: 2000 }),
+                  connectionId: Type.Optional(uuid),
                   baseline: Type.Optional(Type.String({ maxLength: 256 })),
                   intervalMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 1440 })),
                 },

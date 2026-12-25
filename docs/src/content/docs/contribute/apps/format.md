@@ -107,7 +107,7 @@ Use this connection shape and omit `mcp.json`:
 
 The path contains slash-separated letters, digits, underscores, and hyphens. Nod appends it to the address the user enters. Use the authentication tuple in the order shown. Fixed scopes are not supported for this setup.
 
-Nod applies its address policy outside the manifest. Only n8n has the existing local-address exception and fixed localhost probe. Tokens go only to the saved address.
+Nod applies its address policy outside the manifest. Only n8n and T3 Code can use a local address, and only n8n has a fixed localhost probe. Tokens go only to the saved address.
 
 ## HTTP API and CLI bindings
 
@@ -117,7 +117,7 @@ Use `type: "cli"` with `command`, a pinned `source`, `authentication: ["env"]`, 
 
 API and CLI folders omit `mcp.json`. Unknown fields, extra transports, app-folder install scripts or hooks, static secrets, control headers, and mismatched read fixtures fail the required checks. The sealed installer can run package install scripts from the declared CLI source before it adds credentials.
 
-Fixed server addresses and CLI download addresses must use public HTTPS on port 80 or 443. OAuth endpoints use port 443. Owner-supplied n8n instance addresses follow the separate instance policy.
+Fixed server addresses and CLI download addresses must use public HTTPS on port 80 or 443. OAuth endpoints use port 443. Owner-supplied n8n and T3 Code addresses follow the separate instance policy.
 
 See the complete [API and CLI examples](/contribute/apps/api-and-cli/).
 

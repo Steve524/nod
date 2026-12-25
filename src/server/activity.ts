@@ -157,6 +157,8 @@ function labelTool(tool: string, site: string | null, detail: string | null, don
     const label = done ? toolTitle(tool) : 'Using Nod’s browser';
     return { tool: site ? `${label} · ${site}` : label, site: null };
   }
+  if (tool.startsWith('mcp  ') && site)
+    return { tool: `${done ? 'Used' : 'Using'} ${site}`, site: null };
   const label = done ? toolTitle(tool) : !site ? toolLabels.get(tool) : undefined;
   return { ...(label ? { tool: label } : {}), site };
 }
