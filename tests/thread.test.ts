@@ -536,12 +536,17 @@ test(
     });
     onboarding.registerRoutes(app);
     const clearedSessions: string[] = [];
+    let watchedThread: { changed: boolean; summary?: string } = { changed: false };
     const tasks = createTasks({
       pool: db.pool,
       ownerId,
       analytics: captureAnalytics,
       clearBrowser: async (id) => {
         clearedSessions.push(id);
+      },
+      evaluateWakeCheck: async (_thread, _task, check) => {
+        assert.equal(check.target, 'synthetic-thread');
+        return watchedThread;
       },
     });
     await tasks.initialize();
@@ -2607,14 +2612,37 @@ test(
           if (context.prompt === prompt)
             return { status: 'waiting_user', message: 'Connect the synthetic source.' };
           if (context.prompt.startsWith('The Synthetic connection is ready.')) {
+            const waiting = (await context.task!({
+              action: 'update',
+              id: task.id,
+              wakeCheck: {
+                kind: 't3_thread',
+                target: 'synthetic-thread',
+                connectionId: randomUUID(),
+                pathId: randomUUID(),
+              },
+            })) as Task;
+            const wait = Date.parse(waiting.nextCheck!) - Date.now();
+            assert.ok(wait > 50_000 && wait <= 60_000, String(wait));
             due = new Date(Date.now() + 1_000).toISOString();
-            await context.task!({ action: 'update', id: task.id, nextCheck: due });
+            await context.task!({ action: 'update', id: task.id, wakeCheck: null, nextCheck: due });
           }
           if (context.prompt.startsWith('Synthetic continued task')) {
             await takeUpdate;
             assert.equal((await context.takeMessages!())[0]?.text, 'Synthetic task update');
-            due = new Date(Date.now() + 100).toISOString();
-            await context.task!({ action: 'update', id: task.id, nextCheck: due });
+            due = new Date().toISOString();
+            watchedThread = { changed: true };
+            await context.task!({
+              action: 'update',
+              id: task.id,
+              nextCheck: due,
+              wakeCheck: {
+                kind: 't3_thread',
+                target: 'synthetic-thread',
+                connectionId: randomUUID(),
+                pathId: randomUUID(),
+              },
+            });
           }
           return { status: 'succeeded' };
         };
@@ -2758,6 +2786,54 @@ test(
           ).rows[0].n,
           0,
         );
+      });
+
+      await t.test('a thread check wakes its task once, only after the thread stops', async (t) => {
+        await waitFor(settledThread);
+        watchedThread = { changed: false };
+        const id = randomUUID();
+        const turnId = randomUUID();
+        t.after(async () => {
+          await db.pool.query(
+            `DELETE FROM ${bossSchema}.job WHERE name='thread-drain' AND state='created' AND start_after>now()`,
+          );
+          await db.pool.query("UPDATE tasks SET state='cancelled',closed_at=now() WHERE id=$1", [
+            id,
+          ]);
+        });
+        await db.pool.query(
+          "INSERT INTO turns(id,owner_id,thread_id,session_id,source,prompt,status,background,started_at,finished_at) VALUES($1,$2,$3,$4,'task','Synthetic tracked work','succeeded',true,now()-interval '1 minute',now())",
+          [turnId, ownerId, threadId, id],
+        );
+        await db.pool.query(
+          `INSERT INTO tasks(id,owner_id,turn_id,session_id,title,done_when,now_text,applied_revision,next_check,wake_check) VALUES($1,$2,$3,$1,'Synthetic tracked work','Synthetic thread finished','Waiting',1,date_trunc('milliseconds',now())-interval '1 minute','{"kind":"t3_thread","target":"synthetic-thread"}')`,
+          [id, ownerId, turnId],
+        );
+        const woken = async () =>
+          (
+            await db.pool.query<{ prompt: string }>(
+              "SELECT prompt FROM turns WHERE session_id=$1 AND source_id LIKE 'task-check:%'",
+              [id],
+            )
+          ).rows;
+        await tasks.resumeDue(threadId);
+        assert.deepEqual(await woken(), []);
+        const { rows } = await db.pool.query<{ seconds: number }>(
+          'SELECT extract(epoch FROM next_check-now())::float AS seconds FROM tasks WHERE id=$1',
+          [id],
+        );
+        assert.ok(rows[0]!.seconds > 30 && rows[0]!.seconds <= 60, String(rows[0]!.seconds));
+        watchedThread = { changed: true, summary: 'Synthetic thread is completed.' };
+        await db.pool.query(
+          "UPDATE tasks SET next_check=date_trunc('milliseconds',now())-interval '1 minute' WHERE id=$1",
+          [id],
+        );
+        await Promise.all([tasks.resumeDue(threadId), tasks.resumeDue(threadId)]);
+        await waitFor(async () => (await woken()).length > 0);
+        const prompts = await woken();
+        assert.equal(prompts.length, 1);
+        assert.match(prompts[0]!.prompt, /Synthetic thread is completed\./);
+        await waitFor(settledThread);
       });
 
       await t.test('task checks read committed changes before they start work', async (t) => {

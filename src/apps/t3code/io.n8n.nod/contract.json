@@ -1,0 +1,33 @@
+{
+  "$schema": "https://nod.n8n.io/docs/schemas/apps/v1/contract.schema.json",
+  "source": "https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md",
+  "tool": {
+    "name": "t3_thread_read",
+    "description": "Read any thread by id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string" },
+        "environmentId": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1 },
+        "maxCharsPerItem": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["threadId"]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  "input": {
+    "threadId": "synthetic-thread",
+    "limit": 1
+  },
+  "output": {
+    "thread": {
+      "threadId": "synthetic-thread",
+      "title": "Sample thread",
+      "status": "completed",
+      "pendingRequestCount": 0
+    }
+  }
+}
