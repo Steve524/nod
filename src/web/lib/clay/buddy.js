@@ -243,8 +243,9 @@ export function upload(gl, data, picture) {
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(data, start + vertices * stride, indices), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
 
+  const tex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE3);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -253,6 +254,7 @@ export function upload(gl, data, picture) {
   gl.activeTexture(gl.TEXTURE0);
   return {
     vao,
+    tex,
     solid,
     indices,
     face: n.slice(0, 4),

@@ -9,10 +9,10 @@ Every Nod avatar is a live 3D model. They all share one set of motions, so a new
 
 ## Pick a kind
 
-| Kind        | Looks like                              | Made from                                        | Example   |
-| ----------- | --------------------------------------- | ------------------------------------------------ | --------- |
-| **Folded**  | Folded card with flat sides             | A list of points in `src/web/lib/clay/models.js` | Fox, Frog |
-| **Painted** | A detailed model with a painted surface | A 3D file, a picture and its own drawing code    | Nod Buddy |
+| Kind        | Looks like                              | Made from                                        | Example            |
+| ----------- | --------------------------------------- | ------------------------------------------------ | ------------------ |
+| **Folded**  | Folded card with flat sides             | A list of points in `src/web/lib/clay/models.js` | Fox, Frog          |
+| **Painted** | A detailed model with a painted surface | A 3D file, a picture and its own drawing code    | Nod Buddy, Phantom |
 
 Choose folded when you can. It is lighter, and its eyes, moods and colors already work.
 
@@ -35,6 +35,8 @@ The `create-nod-character` skill in `.agents/skills` walks a coding agent throug
 | `buddy.webp`               | One picture with her face, expressions, iris, hair strands and lace       |
 | `buddy.js`                 | How she is drawn: skin, hair, satin, lace, moving eyes and raised eyebrow |
 
-The app downloads these the first time it draws her. If they fail to load, the Drop character appears instead.
+Phantom is stored the same way in `phantom.bin`, `phantom.webp` and `phantom.js`.
+
+The app downloads a painted character's files the first time it draws that character. If they fail to load, the Drop character appears instead.
 
 Keep art, renders and Blender files outside the repository. Commit the files the app needs, the scripts that build them and the docs.

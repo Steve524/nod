@@ -8,6 +8,7 @@ const ease = (v) => v * v * (3 - 2 * v);
 
 export const restPose = () => ({
   breath: 0,
+  flow: 0,
   bob: 0,
   shake: 0,
   squash: 0,
@@ -354,6 +355,7 @@ export class Rig {
     p.lift = reduced ? 0 : this.sLift.step(heightNow, 12, 0.28, dt) - heightNow;
 
     this.breathPhase += ((dt * TAU) / 3.8) * breathRate;
+    if (!reduced) p.flow += dt * breathRate;
 
     p.nod = damp(p.nod, nod, 30, dt);
     p.eyeX = damp(p.eyeX, ex, eyeK, dt);
