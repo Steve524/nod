@@ -49,7 +49,7 @@ void main(){
     p.y = -0.325 + rise + curve * p.x * p.x + 0.30 * think * toward * p.x + off * tall + 0.010 * stuck * sin(p.x * 70.0);
     p.z -= 0.012 * asleep;
   }
-  float jaw = 0.007 + 0.007 * sin(uFlow * 1.7) + 0.050 * happy + 0.040 * asking + 0.12 * abs(uSway.y);
+  float jaw = 0.007 + 0.007 * sin(uFlow * 1.7) + 0.036 * happy + 0.030 * asking + 0.12 * abs(uSway.y);
   p.y -= jaw * (1.0 - asleep) * smoothstep(-0.27, -0.42, aPos.y);
   if(kind > 2.5 && kind < 3.5){
     float hang = aKind.y / 140.0;

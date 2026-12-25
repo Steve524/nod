@@ -645,7 +645,7 @@ const PAINTED = {
     module: () => import('./phantom.js'),
     mesh: new URL('./phantom.bin', import.meta.url),
     atlas: new URL('./phantom.webp', import.meta.url),
-    scale: 0.94,
+    scale: 0.97,
     init(u, model) {
       gl.uniform4fv(u.uHeadAt, model.headAt);
       gl.uniform4fv(u.uHeadBox, model.headBox);
