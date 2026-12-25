@@ -624,16 +624,52 @@ function rising(model, t) {
 }
 
 export const BUDDY = 'buddy';
-let buddy = null;
-let fetching = null;
-let buddyFailed = false;
+const PAINTED = {
+  buddy: {
+    module: () => import('./buddy.js'),
+    mesh: new URL('./buddy.bin', import.meta.url),
+    atlas: new URL('./buddy.webp', import.meta.url),
+    scale: 0.92,
+    init(u, model) {
+      gl.uniform4fv(u.uFace, model.face);
+      gl.uniform4fv(u.uFaceAt, model.faceAt);
+      gl.uniform4fv(u.uClosedAt, model.closedAt);
+      gl.uniform4fv(u.uMoodsAt, model.moodsAt);
+      gl.uniform2fv(u.uThink, model.think);
+      gl.uniform4fv(u.uIrisAt, model.irisAt);
+      gl.uniform4fv(u.uEyes, model.eyes);
+      gl.uniform2fv(u.uHalf, model.half);
+    },
+  },
+  phantom: {
+    module: () => import('./phantom.js'),
+    mesh: new URL('./phantom.bin', import.meta.url),
+    atlas: new URL('./phantom.webp', import.meta.url),
+    scale: 0.97,
+    init(u, model) {
+      gl.uniform4fv(u.uHeadAt, model.headAt);
+      gl.uniform4fv(u.uHeadBox, model.headBox);
+      gl.uniform4fv(u.uGlowAt, model.glowAt);
+      gl.uniform4fv(u.uGlowBox, model.glowBox);
+      gl.uniform4fv(u.uEyeL, model.eyeL);
+      gl.uniform4fv(u.uEyeR, model.eyeR);
+      gl.uniform2fv(u.uHalf, model.half);
+    },
+  },
+};
+const painted = {};
+const paintedLoading = {};
+const paintedFailed = new Set();
 
-async function loadBuddy(onReady) {
+const isPainted = (id) => Object.hasOwn(PAINTED, id);
+
+async function loadPainted(id, onReady) {
+  const spec = PAINTED[id];
   const [{ VERT: vert, FRAG: frag, upload: place }, data, picture] = await Promise.all([
-    import('./buddy.js'),
-    ...[new URL('./buddy.bin', import.meta.url), new URL('./buddy.webp', import.meta.url)].map(async (url, i) => {
+    spec.module(),
+    ...[spec.mesh, spec.atlas].map(async (url, i) => {
       const answer = await fetch(url);
-      if (!answer.ok) throw new Error(`Nod Buddy asset failed to load: ${answer.status}`);
+      if (!answer.ok) throw new Error(`${id} asset failed to load: ${answer.status}`);
       return i ? createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none' }) : answer.arrayBuffer();
     }),
   ]);
@@ -642,25 +678,21 @@ async function loadBuddy(onReady) {
   gl.useProgram(p);
   gl.uniform1i(u.uShade, 1);
   gl.uniform1i(u.uAtlas, 3);
-  gl.uniform4fv(u.uFace, model.face);
-  gl.uniform4fv(u.uFaceAt, model.faceAt);
-  gl.uniform4fv(u.uClosedAt, model.closedAt);
-  gl.uniform4fv(u.uMoodsAt, model.moodsAt);
-  gl.uniform2fv(u.uThink, model.think);
-  gl.uniform4fv(u.uIrisAt, model.irisAt);
-  gl.uniform4fv(u.uEyes, model.eyes);
-  gl.uniform2fv(u.uHalf, model.half);
-  buddy = { p, u, ...model };
+  spec.init(u, model);
+  painted[id] = { p, u, scale: spec.scale, ...model };
   onReady();
 }
 
-function drawBuddy(pass, view, open, shaded, thinking) {
+function drawPainted(who, pass, view, open, shaded, thinking) {
   if (pass && !shaded) return;
-  const { p, u, vao, solid, indices, front } = buddy;
+  const { p, u, vao, tex, solid, indices, front, scale } = who;
   gl.useProgram(p);
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(u.uPass, pass);
   gl.uniform1f(u.uFlat, shaded ? 0 : 1);
-  gl.uniform3f(u.uView, view[0], view[1], view[2] * 0.92);
+  gl.uniform3f(u.uView, view[0], view[1], view[2] * scale);
   gl.uniform1f(u.uGrow, open * open * (3 - 2 * open));
   gl.uniform1f(u.uFade, 1);
   gl.bindVertexArray(vao);
@@ -668,7 +700,7 @@ function drawBuddy(pass, view, open, shaded, thinking) {
   if (pass) return;
   gl.enable(gl.BLEND);
   gl.depthMask(false);
-  if (thinking) {
+  if (thinking && front) {
     gl.uniform1f(u.uBrows, 1);
     gl.disable(gl.DEPTH_TEST);
     gl.drawElements(gl.TRIANGLES, front, gl.UNSIGNED_SHORT, (solid - front) * 2);
@@ -685,11 +717,12 @@ const FRAME_GROUND = [0, -0.02, 0.80];
 export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark, flat, onReady) {
   if (ctx.canvas.width !== px || ctx.canvas.height !== px) ctx.canvas.width = ctx.canvas.height = px;
   for (const layer of layers) {
-    if (layer.id === BUDDY && buddyFailed) layer.id = 'drop';
-    if (layer.id === BUDDY) {
-      fetching ??= loadBuddy(onReady).catch((error) => {
+    if (isPainted(layer.id) && paintedFailed.has(layer.id)) layer.id = 'drop';
+    if (isPainted(layer.id)) {
+      const pid = layer.id;
+      paintedLoading[pid] ??= loadPainted(pid, onReady).catch((error) => {
         console.error(error);
-        buddyFailed = true;
+        paintedFailed.add(pid);
         onReady();
       });
       layer.model = { shadow: [0, 0.4], lift: 0 };
@@ -766,16 +799,18 @@ export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark
     gl.uniform1f(uni.uEyeScale, p.eyeScale * eyes * eye.size);
     const RAD = Math.PI / 180;
     gl.uniform2f(uni.uSway, p.swing * RAD, Math.max(-0.3, Math.min(0.3, 1.1 * p.lift * RAD)));
+    gl.uniform1f(uni.uFlow, p.flow ?? 0);
+    gl.uniform1f(uni.uWide, p.eyeScale);
     gl.uniform1f(uni.uFloor, FLOOR);
     gl.uniform1f(uni.uPivot, -0.22);
     gl.uniform2f(uni.uLamp2, lamp.step / lamp.size, lamp.bias);
     gl.uniform3fv(uni.uTips, sheet.subarray(3, 9));
   };
 
-  const shown = layers.filter((layer) => layer.id !== BUDDY || buddy);
-  const programs = new Set(shown.map((layer) => (layer.id === BUDDY ? buddy : folder)));
+  const shown = layers.filter((layer) => !isPainted(layer.id) || painted[layer.id]);
+  const programs = new Set(shown.map((layer) => (isPainted(layer.id) ? painted[layer.id] : folder)));
   for (const { p: program, u } of programs) aim(program, u);
-  const vaos = shown.map(({ id, model, fold }) => (id === BUDDY ? buddy.vao : fold !== undefined && fold < 1 ? rising(model, fold) : model.vao));
+  const vaos = shown.map(({ id, model, fold }) => (isPainted(id) ? painted[id].vao : fold !== undefined && fold < 1 ? rising(model, fold) : model.vao));
 
   for (const pass of flat ? [0] : [1, 0]) {
     gl.activeTexture(gl.TEXTURE1);
@@ -792,8 +827,8 @@ export function draw(ctx, { px, layers, sheet, pose: p, opts, eyes, size }, dark
     for (const [i, { id, model, grow, fold: open = 1, seen = 1, fade = 1 }] of shown.entries()) {
       if (grow <= 0 || fade <= 0) continue;
       if (pass && fade < 1) continue;
-      if (id === BUDDY) {
-        drawBuddy(pass, view, open, !flat && px > BUDDY_SMALL, Math.abs((p.scrunchL ?? 0) - (p.scrunchR ?? 0)) > 0.01);
+      if (isPainted(id)) {
+        drawPainted(painted[id], pass, view, open, !flat && px > BUDDY_SMALL, Math.abs((p.scrunchL ?? 0) - (p.scrunchR ?? 0)) > 0.01);
         continue;
       }
       gl.useProgram(prog);

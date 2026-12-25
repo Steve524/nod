@@ -16,7 +16,7 @@ const foldedCharacters = [
   'duck',
 ] as const;
 
-export const clayCharacters = ['buddy', ...foldedCharacters] as const;
+export const clayCharacters = ['buddy', 'phantom', ...foldedCharacters] as const;
 
 export const clayColors = [
   'pink',
