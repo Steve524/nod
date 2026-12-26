@@ -76,6 +76,7 @@ export interface ComposerHandle {
   hasDraft(): boolean;
   clearText(): void;
   prependText(value: string): void;
+  insertText(value: string): void;
   upload(files: File[]): void;
 }
 
@@ -346,6 +347,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           lastText.current = next;
           return next;
         });
+      },
+      insertText: (value) => {
+        if (!editor || editor.isDestroyed) return;
+        focus();
+        const { $from } = editor.state.selection;
+        const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
+        const gap = /\S$/.test(before) ? ' ' : '';
+        editor.commands.insertContent({ type: 'text', text: `${gap}${value} ` });
       },
       upload: (files) => upload(files, 'drop'),
     }),

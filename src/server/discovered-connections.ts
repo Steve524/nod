@@ -36,6 +36,7 @@ import {
   withWorkspaceAttachments,
   withoutUploadUrls,
 } from './t3-attachments.ts';
+import { listT3Devices } from './t3-devices.ts';
 import { redactSecretText } from './redaction.ts';
 import type { AnalyticsEvent, CaptureAnalytics } from './analytics.ts';
 import {
@@ -1883,6 +1884,27 @@ export async function createDiscoveredConnections(
       }, pool);
       options.refresh?.();
       return { name: input.data.name };
+    });
+    app.get('/api/apps/t3code/devices', async (_request, reply) => {
+      const signal = AbortSignal.timeout(15_000);
+      const accounts = (await list()).flatMap((connection) => {
+        const path = connection.accessPaths?.find((item) => item.kind === 'mcp');
+        return connection.slug === 't3code' && connection.status === 'connected' && path
+          ? [
+              {
+                name: connection.accountName ?? connection.name,
+                call: (tool: string) =>
+                  execute(
+                    'CONNECTED_MCP_CALL',
+                    { connectionId: connection.connectionId, pathId: path.id, tool },
+                    undefined,
+                    signal,
+                  ),
+              },
+            ]
+          : [];
+      });
+      return reply.header('Cache-Control', 'no-store').send(await listT3Devices(accounts));
     });
     app.post('/api/apps/mcp', async (request, reply) => {
       const parsed = z

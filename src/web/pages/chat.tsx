@@ -1,5 +1,6 @@
 import { Tooltip } from '../ui/tooltip';
 const ComposerModel = lazy(() => import('../components/composer-model'));
+const DevicePicker = lazy(() => import('../components/device-picker'));
 const ResetChat = lazy(() =>
   import('../components/reset-chat').then((m) => ({ default: m.ResetChat })),
 );
@@ -3589,7 +3590,18 @@ export function Chat({
               key={`${ownerId}.${threadId}.${chat?.id ?? ''}`}
               active={visible}
               name={chat?.name ?? 'Nod'}
-              tools={!skipsApprovals && <SkipApprovalsButton {...skipApprovals} />}
+              tools={
+                <>
+                  {connections?.some(
+                    (item) => item.slug === 't3code' && item.status === 'connected',
+                  ) && (
+                    <Suspense fallback={null}>
+                      <DevicePicker onPick={(name) => composer.current?.insertText(`@${name}`)} />
+                    </Suspense>
+                  )}
+                  {!skipsApprovals && <SkipApprovalsButton {...skipApprovals} />}
+                </>
+              }
               placeholder={chat ? `Message ${chat.name}` : undefined}
               ref={composer}
               draftKey={`nod.chat-draft.${ownerId}.${threadId}${chat ? `.${chat.id}` : ''}`}
