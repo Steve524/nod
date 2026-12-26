@@ -3599,7 +3599,7 @@ export function Chat({
                       <DevicePicker onPick={(name) => composer.current?.insertText(`@${name}`)} />
                     </Suspense>
                   )}
-                  {!skipsApprovals && <SkipApprovalsButton {...skipApprovals} />}
+                  <SkipApprovalsButton on={skipsApprovals} {...skipApprovals} />
                 </>
               }
               placeholder={chat ? `Message ${chat.name}` : undefined}

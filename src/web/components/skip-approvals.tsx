@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Popover } from '@base-ui/react/popover';
 import { api, errorMessage } from '../lib/api';
-import { CircleAlert, ShieldCheck } from '../ui/common-icons';
+import { ChevronDown, CircleAlert, ShieldCheck, ShieldOff } from '../ui/common-icons';
+import { Tooltip } from '../ui/tooltip';
 import {
-  AlertDialog,
-  AlertDialogTrigger,
   Button,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
+  keepFocusInside,
   Notice,
+  PopoverPositioner,
+  PopoverRoot,
+  Toggle,
+  ToggleGroup,
 } from '../ui/ui';
 import './skip-approvals.css';
 
@@ -42,60 +44,92 @@ function useSkipApprovals({ threadId, botId, onChanged }: SkipApprovalsProps) {
   return { busy, error, setError, change };
 }
 
-export function SkipApprovalsButton(props: SkipApprovalsProps) {
+export function SkipApprovalsButton({ on, ...props }: SkipApprovalsProps & { on: boolean }) {
   const [open, setOpen] = useState(false);
+  const popup = useRef<HTMLDivElement>(null);
   const { busy, error, setError, change } = useSkipApprovals(props);
   return (
-    <AlertDialog open={open} onOpenChange={(value) => !busy && setOpen(value)}>
-      <AlertDialogTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Skip approvals"
-            title="Skip approvals in this conversation"
-            onClick={() => setError('')}
-          />
-        }
-      >
-        <ShieldCheck size={16} />
-      </AlertDialogTrigger>
-      <DialogContent className="skip-approvals-dialog">
-        <DialogTitle>Skip approvals in this conversation?</DialogTitle>
-        <DialogDescription render={<div />} className="skip-approvals-means">
-          <p>{props.name} will send, post and change things without asking you first.</p>
-          <p>
-            <strong>The risk:</strong> a malicious email or web page could trick {props.name} into
-            doing something you didn’t want, and nobody would ask you. Use it only for work you
-            would have approved anyway.
-          </p>
-          <p>
-            <strong>Still asks:</strong> deleting, paying, passwords and sign-ins, security and
-            sharing settings, Nod’s own settings, your own computer, anything your rules say to ask
-            about, and anything unclear. A check decides which kind an action is, and it can be
-            wrong.
-          </p>
-          <p>
-            <strong>Covers:</strong> work you start here, including its tasks. Schedules, background
-            work, Telegram and WhatsApp still ask.
-          </p>
-        </DialogDescription>
-        {error && <Notice kind="error">{error}</Notice>}
-        <div className="skip-approvals-actions">
-          <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={() => void change(true).then((done) => done && setOpen(false))}
+    <PopoverRoot
+      open={open}
+      onOpenChange={(value) => {
+        if (busy) return;
+        setError('');
+        setOpen(value);
+      }}
+    >
+      <Tooltip content={on ? 'Skip approvals is on' : 'Skip approvals'} disabled={open}>
+        <Popover.Trigger
+          render={<Button type="button" variant="ghost" size="icon" />}
+          className="skip-approvals-trigger"
+          aria-label={`Skip approvals: ${on ? 'on' : 'off'}`}
+          data-on={on || undefined}
+        >
+          {on ? <ShieldOff size={16} /> : <ShieldCheck size={16} />}
+        </Popover.Trigger>
+      </Tooltip>
+      <Popover.Portal>
+        <PopoverPositioner
+          className="skip-approvals-positioner"
+          side="top"
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          collisionAvoidance={{ side: 'shift', align: 'shift' }}
+        >
+          <Popover.Popup
+            ref={popup}
+            className="skip-approvals-popup"
+            aria-label="Approvals in this conversation"
+            initialFocus={popup}
+            onKeyDown={keepFocusInside}
           >
-            {busy ? 'Turning on…' : 'Skip approvals'}
-          </Button>
-        </div>
-      </DialogContent>
-    </AlertDialog>
+            <ToggleGroup
+              className="skip-approvals-modes"
+              aria-label="Approvals"
+              aria-busy={busy || undefined}
+              value={[on ? 'skip' : 'ask']}
+              onValueChange={([value]) => {
+                if (!value || busy) return;
+                void change(value === 'skip').then((done) => done && setOpen(false));
+              }}
+            >
+              <Toggle value="ask">
+                <ShieldCheck size={16} />
+                Ask first
+              </Toggle>
+              <Toggle value="skip">
+                <ShieldOff size={16} className="skip-approvals-off" />
+                Skip approvals
+              </Toggle>
+            </ToggleGroup>
+            <Popover.Description>
+              If you skip, a malicious email or web page could trick {props.name}.
+            </Popover.Description>
+            {error && <Notice kind="error">{error}</Notice>}
+            <details className="skip-approvals-more">
+              <summary>
+                Details
+                <ChevronDown size={12} />
+              </summary>
+              <p>
+                {props.name} will send, post and change things in this conversation without asking
+                you first. Use it only for work you would have approved anyway.
+              </p>
+              <p>
+                <strong>Still asks:</strong> deleting, paying, passwords and sign-ins, security and
+                sharing settings, Nod’s own settings, your own computer, anything your rules say to
+                ask about, and anything unclear. A check decides which kind an action is, and it can
+                be wrong.
+              </p>
+              <p>
+                <strong>Covers:</strong> work you start here, including its tasks. Schedules,
+                background work, Telegram and WhatsApp still ask.
+              </p>
+            </details>
+          </Popover.Popup>
+        </PopoverPositioner>
+      </Popover.Portal>
+    </PopoverRoot>
   );
 }
 
