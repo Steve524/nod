@@ -111,8 +111,10 @@
   --color-text-placeholder: var(--gray-60);
 }
 
-:where(:root:not([data-theme='dark']) [data-tone='ink']) .button-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root:not([data-theme='dark']) [data-tone='ink']) .button-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
 }
 
 :where(:root:not([data-theme='dark']) [data-tone='ink']) .button-primary:active:not(:disabled) {

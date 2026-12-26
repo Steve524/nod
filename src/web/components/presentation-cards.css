@@ -515,8 +515,10 @@ a.card-row {
   gap: 6px;
   color: var(--control-foreground);
 }
-.card-open.button:hover:not(:disabled) {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .card-open.button:hover:not(:disabled) {
+    color: var(--color-text);
+  }
 }
 .card-detail p {
   margin: 0;
@@ -939,9 +941,11 @@ a.card-row {
   color: var(--control-foreground);
   text-decoration: none;
 }
-.card-action-link.button:hover {
-  color: var(--color-text);
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .card-action-link.button:hover {
+    color: var(--color-text);
+    text-decoration: none;
+  }
 }
 .card-action-link svg {
   flex: none;

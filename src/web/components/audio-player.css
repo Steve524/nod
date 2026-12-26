@@ -103,10 +103,12 @@
   height: 32px;
 }
 
-.audio-player-rate:hover:not(:disabled),
-.audio-player-download.button:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .audio-player-rate:hover:not(:disabled),
+  .audio-player-download.button:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
 }
 
 .audio-player-rate:active:not(:disabled),

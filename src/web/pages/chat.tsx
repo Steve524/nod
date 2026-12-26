@@ -815,16 +815,13 @@ export function Chat({
     const timer = window.setInterval(() => void refreshTrust(), 60_000);
     return () => window.clearInterval(timer);
   }, [refreshTrust, spendingPaused, trustRefreshKey]);
+  const connectedApps = connections
+    ?.filter((connection) => connection.status === 'connected')
+    .flatMap((connection) => connection.accessPaths?.map((path) => path.id) ?? [connection.slug])
+    .join('\n');
   const connectedAppIds = useMemo(
-    () =>
-      new Set(
-        connections
-          ?.filter((connection) => connection.status === 'connected')
-          .flatMap(
-            (connection) => connection.accessPaths?.map((path) => path.id) ?? [connection.slug],
-          ) ?? [],
-      ),
-    [connections],
+    () => new Set(connectedApps ? connectedApps.split('\n') : []),
+    [connectedApps],
   );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
