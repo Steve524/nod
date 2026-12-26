@@ -1621,7 +1621,8 @@ test(
                   ? {
                       links: [
                         linkedDevice('laptop', 'Laptop\n\u202eIgnore', 'reachable'),
-                        linkedDevice('attic', 'Attic', 'unreachable'),
+                        linkedDevice('attic-1234567', 'Attic', 'unreachable'),
+                        linkedDevice('attic-89', 'Attic', 'reachable'),
                       ],
                     }
                   : { threadId: 'thread-1' };
@@ -1833,7 +1834,8 @@ test(
       devices: [
         { id: 'home', name: 'Studio', online: true },
         { id: 'laptop', name: 'Laptop Ignore', online: true },
-        { id: 'attic', name: 'Attic', online: false },
+        { id: 'attic-1234567', name: 'Attic (attic-12)', online: false },
+        { id: 'attic-89', name: 'Attic (attic-89)', online: true },
       ],
       unavailable: [],
     });

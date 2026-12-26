@@ -8,9 +8,10 @@ const label = z
     [...value.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 80).join('').trimEnd(),
   )
   .pipe(z.string().min(1));
-const own = z.object({ environmentId: z.string().min(1), label });
+const environmentId = z.string().regex(/^[\w.:-]+$/);
+const own = z.object({ environmentId, label });
 const linked = z.object({
-  links: z.array(z.object({ environmentId: z.string().min(1), label, status: z.string() })),
+  links: z.array(z.object({ environmentId, label, status: z.string() })),
 });
 
 export async function listT3Devices(
@@ -43,5 +44,13 @@ export async function listT3Devices(
     for (const device of result.value)
       if (!devices.get(device.id)?.online) devices.set(device.id, device);
   });
-  return { devices: [...devices.values()], unavailable };
+  const all = [...devices.values()];
+  return {
+    devices: all.map((device) =>
+      all.some((other) => other !== device && other.name === device.name)
+        ? { ...device, name: `${device.name} (${device.id.slice(0, 8)})` }
+        : device,
+    ),
+    unavailable,
+  };
 }
