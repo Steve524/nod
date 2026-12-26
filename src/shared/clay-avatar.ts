@@ -18,6 +18,8 @@ const foldedCharacters = [
 
 export const clayCharacters = ['buddy', 'phantom', ...foldedCharacters] as const;
 
+export const nodCharacters = ['nod', ...clayCharacters] as const;
+
 export const clayColors = [
   'pink',
   'tangerine',
@@ -29,7 +31,7 @@ export const clayColors = [
   'ink',
 ] as const;
 
-export type ClayCharacter = (typeof clayCharacters)[number] | 'nod';
+export type ClayCharacter = (typeof nodCharacters)[number];
 export type ClayColor = (typeof clayColors)[number];
 
 export interface ClayAvatarConfig {
@@ -117,6 +119,13 @@ export function parseClayAvatar(value: string): ClayAvatarConfig | null {
     : formerCharacter(saved, value);
   if (!character) return null;
   return { character, color: color as ClayColor };
+}
+
+export function parseNodClayAvatar(value = ''): ClayAvatarConfig {
+  const [kind, character, color = ''] = value.split(':');
+  if (kind === 'clay' && character === 'nod' && colorSet.has(color))
+    return { character, color: color as ClayColor };
+  return parseClayAvatar(value) ?? defaultNodClayAvatar;
 }
 
 export function isClayAvatar(value: string): boolean {

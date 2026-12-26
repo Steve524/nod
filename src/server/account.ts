@@ -6,6 +6,7 @@ import type {
   SessionResponse,
   ToolOutputRetentionDays,
 } from '../shared/account.ts';
+import { clayColors, nodCharacters } from '../shared/clay-avatar.ts';
 import { logFailure } from '../ports/failure-log.ts';
 import type { AppState } from '../shared/contracts.ts';
 import type { AccountStore } from './account-store.ts';
@@ -42,6 +43,9 @@ const accountUpdate = z
     botsIntroSeen: z.literal(true).optional(),
     toolOutputRetentionDays: z
       .union([z.literal(0), z.literal(7), z.literal(30), z.literal(90)])
+      .optional(),
+    nodAvatar: z
+      .templateLiteral(['clay:', z.enum(nodCharacters), ':', z.enum(clayColors)])
       .optional(),
   })
   .strict();
@@ -170,6 +174,7 @@ export function createAccountSession(options: {
           teamBotsDismissed: account.teamBotsDismissed,
           botsIntroSeen: account.botsIntroSeen,
           toolOutputRetentionDays: account.toolOutputRetentionDays,
+          nodAvatar: account.nodAvatar,
         },
         capabilities: {
           developer: Boolean(options.developerIds?.has(owner)),

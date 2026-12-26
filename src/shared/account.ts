@@ -21,6 +21,7 @@ export interface AccountSettings {
   teamBotsDismissed: boolean;
   botsIntroSeen: boolean;
   toolOutputRetentionDays: ToolOutputRetentionDays;
+  nodAvatar: string;
 }
 
 export interface SessionResponse {
@@ -45,6 +46,7 @@ export interface AccountUpdate {
   teamBotsDismissed?: true;
   botsIntroSeen?: true;
   toolOutputRetentionDays?: ToolOutputRetentionDays;
+  nodAvatar?: string;
 }
 
 export type AccountPreferences = Preferences;
