@@ -1,5 +1,6 @@
 import { apiResponse, errorMessage, responseError } from './api';
 import { toast } from './bots';
+import { homeScreenApp } from './home-screen';
 
 export function startDownload(href: string, name = '') {
   const link = Object.assign(document.createElement('a'), { href, download: name });
@@ -53,7 +54,7 @@ async function shareDownload(href: string, name: string) {
 }
 
 export function shareDownloadsFromHomeScreen() {
-  if (!(navigator as Navigator & { standalone?: boolean }).standalone) return;
+  if (!homeScreenApp()) return;
   document.addEventListener('click', (event) => {
     const link =
       event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[download]');

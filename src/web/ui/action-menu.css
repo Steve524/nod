@@ -35,6 +35,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   overflow-wrap: anywhere;
+  user-select: none;
 }
 .action-menu-item > span {
   min-width: 0;

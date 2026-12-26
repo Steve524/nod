@@ -301,6 +301,9 @@ button.message-work:is(:hover, :focus-visible) {
   max-width: 100%;
   padding-right: 34px;
 }
+.message-text .message-copy-block pre {
+  padding-right: 36px;
+}
 .copy-block {
   position: absolute;
   top: 6px;

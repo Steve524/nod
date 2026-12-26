@@ -33,7 +33,8 @@ import { api, errorMessage } from '../lib/api';
 import { isEditingTarget, shortcutLabel } from '../lib/navigation';
 import { Tooltip } from '../ui/tooltip';
 import { captureAnalytics } from '../lib/analytics';
-import { createChatEditor, subscribeTouchKeyboard, touchKeyboard } from '../lib/composer-editor';
+import { createChatEditor } from '../lib/composer-editor';
+import { subscribeTouchKeyboard, touchKeyboard } from '../lib/keyboard';
 import {
   composerDisplayMarkdown,
   composerMarkdown,

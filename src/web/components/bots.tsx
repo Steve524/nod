@@ -697,6 +697,7 @@ export function PanelProvider({
     ready ? [...work.open, ...work.done].map((task) => task.id) : null,
     plans ? [...plans.upcoming, ...plans.inactive].map((item) => item.id) : null,
     () => {
+      if (window.matchMedia('(max-width: 760px)').matches) return;
       setLeavingFrom(undefined);
       setOpen(true);
     },

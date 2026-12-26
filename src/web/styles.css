@@ -1249,6 +1249,12 @@ select.input {
     scroll-behavior: auto !important;
   }
 }
+@media (max-width: 760px) {
+  .connection-notice {
+    top: 56px;
+    right: 16px;
+  }
+}
 @media (max-width: 640px) {
   .workspace-frame {
     min-height: 0;

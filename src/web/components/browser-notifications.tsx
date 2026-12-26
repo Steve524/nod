@@ -7,6 +7,7 @@ import {
 } from '../lib/browser-notifications';
 import { errorMessage } from '../lib/api';
 import { desktopSettingsAvailable } from '../lib/desktop';
+import { homeScreenApp } from '../lib/home-screen';
 import { sessionStore } from '../lib/session';
 import { Switch } from '../ui/check-controls';
 import { SettingRow } from '../ui/setting-row';
@@ -116,15 +117,17 @@ export function BrowserNotificationSettings({ ownerId }: { ownerId: string }) {
       <SettingRow
         label="Notifications"
         description={
-          !choice.available
-            ? 'Notifications need a supported browser and a secure connection.'
-            : choice.permission === 'denied'
-              ? 'Blocked by your browser. Allow notifications for this site in your browser settings.'
-              : choice.permission === 'default'
-                ? 'Allow notifications for new replies.'
-                : choice.enabled
-                  ? 'New replies appear while you’re away. Keep this tab open.'
-                  : 'Get notified about new replies. Keep this tab open.'
+          homeScreenApp()
+            ? 'Not available in the home screen app. To hear from Nod on this device, connect Telegram or WhatsApp in Channels.'
+            : !choice.available
+              ? 'Notifications need a supported browser and a secure connection.'
+              : choice.permission === 'denied'
+                ? 'Blocked by your browser. Allow notifications for this site in your browser settings.'
+                : choice.permission === 'default'
+                  ? 'Allow notifications for new replies.'
+                  : choice.enabled
+                    ? 'New replies appear while you’re away. Keep this tab open.'
+                    : 'Get notified about new replies. Keep this tab open.'
         }
       >
         <Switch

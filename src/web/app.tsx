@@ -42,6 +42,7 @@ import {
   subscribeDesktopStatus,
   desktopStatus,
 } from './lib/desktop';
+import { touchKeyboard } from './lib/keyboard';
 
 let workspace: Promise<typeof import('./workspace')> | undefined;
 export const loadWorkspace = () =>
@@ -439,7 +440,7 @@ function AuthenticatedApp({
                           if (document.activeElement === previous.trigger) return;
                         }
                         const composer =
-                          previous.path === '/'
+                          previous.path === '/' && !touchKeyboard()
                             ? document.querySelector<HTMLElement>(
                                 '.composer-editor[contenteditable="true"]',
                               )

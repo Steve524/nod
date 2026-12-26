@@ -7,19 +7,8 @@ import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { AllSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { touchKeyboard } from './keyboard';
 import { safeMessageLink } from './safe-link';
-
-const touchKeyboardQuery = '(hover: none) and (pointer: coarse)';
-
-export function touchKeyboard() {
-  return typeof window !== 'undefined' && window.matchMedia?.(touchKeyboardQuery).matches === true;
-}
-
-export function subscribeTouchKeyboard(change: () => void) {
-  const query = typeof window === 'undefined' ? undefined : window.matchMedia?.(touchKeyboardQuery);
-  query?.addEventListener('change', change);
-  return () => query?.removeEventListener('change', change);
-}
 
 export function clipboardFiles(clipboard: DataTransfer): File[] {
   const files = Array.from(clipboard.files ?? []);

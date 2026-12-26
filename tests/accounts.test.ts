@@ -8507,6 +8507,21 @@ test('browser notification permission requires an explicit owned choice and reje
   assert.equal(browserNotificationStatus('notification-owner-one').choice, 'dismissed');
 });
 
+test('the iPhone home screen app never asks for notifications or reports them as on', async (t) => {
+  const f = await notificationPage(t);
+  const { browserNotificationStatus, setBrowserNotifications } =
+    await import('../src/web/lib/browser-notifications.ts');
+  f.setPermission('granted');
+  await setBrowserNotifications(f.owner(), true);
+  assert.equal(browserNotificationStatus(f.owner()).enabled, true);
+  Object.defineProperty(f.window.navigator, 'standalone', { value: true, configurable: true });
+  assert.equal(browserNotificationStatus(f.owner()).available, false);
+  assert.equal(browserNotificationStatus(f.owner()).enabled, false);
+  await assert.rejects(setBrowserNotifications(f.owner(), true));
+  assert.equal(f.permissionRequests(), 0);
+  assert.equal(f.notifications.length, 1);
+});
+
 test('browser notification delivery preserves owner consent, hides reply content and fences duplicate and stale alerts', async (t) => {
   const f = await notificationPage(t);
   const { browserNotificationStatus, deliverBrowserNotification, setBrowserNotifications } =

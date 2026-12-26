@@ -41,8 +41,10 @@
   color: var(--primary-foreground);
   box-shadow: var(--control-highlight);
 }
-.button-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+@media (hover: hover) and (pointer: fine) {
+  .button-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
 }
 .button-primary:active:not(:disabled) {
   background: var(--primary-pressed);
@@ -52,38 +54,48 @@
   background: var(--control);
   color: var(--control-foreground);
 }
-.button-secondary:hover:not(:disabled) {
-  background: var(--control-hover);
+@media (hover: hover) and (pointer: fine) {
+  .button-secondary:hover:not(:disabled) {
+    background: var(--control-hover);
+  }
 }
 .button-outline {
   border-color: var(--color-border-secondary);
   background: var(--control);
   color: var(--control-foreground);
 }
-.button-outline:hover:not(:disabled) {
-  background: var(--control-hover);
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .button-outline:hover:not(:disabled) {
+    background: var(--control-hover);
+    color: var(--color-text);
+  }
 }
 .button-ghost {
   background: transparent;
   color: var(--color-text-tertiary);
 }
-.button-ghost:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .button-ghost:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--color-text);
+  }
 }
 .button-outline:active:not(:disabled),
 .button-ghost:active:not(:disabled) {
   background: var(--control-active);
 }
-:where(:root:not([data-theme='dark'])) .button-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary), var(--black) 10%);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root:not([data-theme='dark'])) .button-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary), var(--black) 10%);
+  }
 }
 :where(:root:not([data-theme='dark'])) .button-primary:active:not(:disabled) {
   background: color-mix(in srgb, var(--primary), var(--black) 18%);
 }
-:where(:root:not([data-theme='dark'])) .button-outline:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--control), var(--black) 6%);
+@media (hover: hover) and (pointer: fine) {
+  :where(:root:not([data-theme='dark'])) .button-outline:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--control), var(--black) 6%);
+  }
 }
 :where(:root:not([data-theme='dark'])) .button-outline:active:not(:disabled) {
   background: color-mix(in srgb, var(--control), var(--black) 12%);
@@ -92,8 +104,10 @@
   background: var(--destructive);
   color: var(--on-solid);
 }
-.button-destructive:hover:not(:disabled) {
-  background: var(--destructive-hover);
+@media (hover: hover) and (pointer: fine) {
+  .button-destructive:hover:not(:disabled) {
+    background: var(--destructive-hover);
+  }
 }
 .button:disabled {
   opacity: 0.45;
@@ -216,8 +230,10 @@
     background-color 120ms var(--ease-enter),
     color 120ms var(--ease-enter);
 }
-.filter-chip:hover {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .filter-chip:hover {
+    color: var(--color-text);
+  }
 }
 .filter-chip[data-pressed] {
   background: var(--color-bg-strong);
