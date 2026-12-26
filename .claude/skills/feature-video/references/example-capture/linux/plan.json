@@ -46,6 +46,7 @@
           "settings": {
             "theme": "light",
             "onboardingCompleted": true,
+            "botsIntroSeen": true,
             "usageData": false,
             "usageDataRevision": 0,
             "traces": false

@@ -5,9 +5,8 @@ import base from './vite.config';
 const fixtures = process.env.NOD_CAPTURE_FIXTURES!;
 const log = process.env.NOD_CAPTURE_LOG!;
 
-export default mergeConfig(
-  base,
-  defineConfig({
+export default defineConfig(async (env) =>
+  mergeConfig(typeof base === 'function' ? await base(env) : base, {
     server: {
       port: Number(process.env.NOD_CAPTURE_PORT ?? 4395),
       strictPort: true,

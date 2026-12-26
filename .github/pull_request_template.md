@@ -1,6 +1,12 @@
 ## Summary
 
-<!-- What changes and why. Add screenshots or a short video for UI changes. For a feature a user can see, add a feature video: https://nod.n8n.io/docs/contribute/feature-videos/ -->
+<!-- What changes and why. For a feature a user can see, add a feature video: https://nod.n8n.io/docs/contribute/feature-videos/ -->
+
+<!-- For a change a user can see, fill in this table with images or GIFs of the same screen, size, theme and data. Otherwise delete it. -->
+
+| Before | After |
+| ------ | ----- |
+|        |       |
 
 ## How to test
 

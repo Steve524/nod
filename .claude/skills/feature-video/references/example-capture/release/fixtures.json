@@ -9,6 +9,7 @@
     "settings": {
       "theme": "light",
       "onboardingCompleted": true,
+      "botsIntroSeen": true,
       "usageData": false,
       "usageDataRevision": 0,
       "traces": false
@@ -177,5 +178,13 @@
   "/api/state": {},
   "/api/apps": [],
   "/api/apps/catalog": [],
-  "/api/memory": {}
+  "/api/memory": {
+    "saving": true,
+    "sensitive": false,
+    "notes": [],
+    "archive": [],
+    "skills": [],
+    "skillArchive": [],
+    "addedSkills": []
+  }
 }
