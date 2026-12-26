@@ -34,6 +34,7 @@ export function ClayAvatarDialog({
   title,
   initialName,
   canEditName = true,
+  characters = clayCharacterOptions,
   avatar,
   fallbackAvatar,
   busy = false,
@@ -49,6 +50,7 @@ export function ClayAvatarDialog({
   title?: string;
   initialName: string;
   canEditName?: boolean;
+  characters?: typeof clayCharacterOptions;
   avatar: string;
   fallbackAvatar: ClayAvatarConfig;
   busy?: boolean;
@@ -82,7 +84,7 @@ export function ClayAvatarDialog({
   const shuffle = () => {
     setDraft({
       color: pickRandom(clayColors).id,
-      character: pickRandom(clayCharacterOptions).id as ClayCharacter,
+      character: pickRandom(characters).id as ClayCharacter,
     });
   };
 
@@ -184,7 +186,7 @@ export function ClayAvatarDialog({
               <fieldset className="clay-group">
                 <legend className="sr-only">Character</legend>
                 <div className="clay-tiles">
-                  {clayCharacterOptions.map((item) => (
+                  {characters.map((item) => (
                     <label key={item.id} className="clay-tile" title={item.label}>
                       <input
                         type="radio"

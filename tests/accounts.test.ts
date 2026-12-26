@@ -2398,6 +2398,7 @@ describe('account routes', () => {
       teamBotsDismissed: false,
       botsIntroSeen: false,
       toolOutputRetentionDays: 0,
+      nodAvatar: 'clay:nod:pink',
     };
     let usageRevision = 0;
     const calls = { writes: 0, started: 0 };
@@ -2431,6 +2432,7 @@ describe('account routes', () => {
           teamBotsDismissed: input.teamBotsDismissed ?? saved.teamBotsDismissed,
           botsIntroSeen: input.botsIntroSeen ?? saved.botsIntroSeen,
           toolOutputRetentionDays: input.toolOutputRetentionDays ?? saved.toolOutputRetentionDays,
+          nodAvatar: input.nodAvatar ?? saved.nodAvatar,
         };
         return {
           ...record,

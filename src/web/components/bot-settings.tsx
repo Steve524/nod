@@ -1,10 +1,12 @@
 import { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from 'react';
 import type { Task } from '../../shared/contracts';
 import { botInstructionsLimit, botNameLimit, type BotOpenSource } from '../../shared/bot-profile';
-import { defaultBotClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
+import { defaultBotClayAvatar, formatClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
 import { api, errorMessage } from '../lib/api';
 import { botsChanged, toast, type Bot } from '../lib/bots';
-import { useClayAvailable } from '../lib/clay-avatar';
+import { sessionStore } from '../lib/session';
+import { clayCharacterOptions, useClayAvailable } from '../lib/clay-avatar';
+import { useNodAvatar } from '../hooks/use-nod-avatar';
 import { useModels } from '../hooks/use-models';
 import { modelOf } from './model-targets';
 import { Pencil, ChevronRight } from '../ui/icons';
@@ -275,6 +277,62 @@ function AvatarMenu({
         Close
       </button>
     </div>
+  );
+}
+
+const nodCharacterOptions = [{ id: 'nod', label: 'Nod' }, ...clayCharacterOptions];
+
+function NodAvatarField() {
+  const available = useClayAvailable();
+  const avatar = useNodAvatar();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!available) return <NodAvatar size="hero" />;
+  return (
+    <span className="avatar-wrap">
+      <button
+        type="button"
+        className="avatar-button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label="Change avatar"
+        onClick={() => {
+          setError('');
+          setOpen(true);
+        }}
+      >
+        <NodAvatar size="hero" paused />
+        <span className="avatar-edit-badge" aria-hidden="true">
+          <Pencil size={11} />
+        </span>
+      </button>
+      <ClayAvatarDialog
+        open={open}
+        mode="edit"
+        initialName="Nod"
+        canEditName={false}
+        characters={nodCharacterOptions}
+        avatar={formatClayAvatar(avatar)}
+        fallbackAvatar={avatar}
+        busy={busy}
+        error={error}
+        onOpenChange={setOpen}
+        onSubmit={async ({ avatar: nodAvatar }) => {
+          setBusy(true);
+          setError('');
+          try {
+            await sessionStore.update({ nodAvatar });
+            toast('Avatar updated');
+            setOpen(false);
+          } catch (cause) {
+            setError(errorMessage(cause));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </span>
   );
 }
 
@@ -674,7 +732,7 @@ export function BotPanelContent({
               onPick={(avatar) => changeBot(bot.id, { avatar })}
             />
           ) : (
-            <NodAvatar size="hero" pokeable paused />
+            <NodAvatarField />
           )}
           <div className="panel-identity-text">
             {bot ? (

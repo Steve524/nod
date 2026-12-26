@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import type { BotStatus } from '../../shared/bots';
 import { avatarUpload } from '../../shared/bot-profile';
-import { defaultNodClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
+import { parseClayAvatar } from '../../shared/clay-avatar';
+import { useNodAvatar } from '../hooks/use-nod-avatar';
 import { BrandMark } from './brand';
 import { clayStateOf, useClayAvailable, type ClayAvatarState } from '../lib/clay-avatar';
 import { ClayAvatar } from './clay-avatar';
@@ -33,17 +34,19 @@ export function NodAvatar({
   bleed?: number;
 }) {
   const available = useClayAvailable();
+  const config = useNodAvatar();
   if (available) {
     return (
       <span className={`av av-${size} av-clay`} aria-hidden="true">
         <ClayAvatar
-          config={defaultNodClayAvatar}
+          config={config}
           state={state}
           size={clayPixelSize[size]}
           ground={ground}
           pokeable={pokeable}
           paused={paused}
           bleed={bleed}
+          instant
         />
       </span>
     );

@@ -15,8 +15,13 @@ import {
 import { createPortal } from 'react-dom';
 import type { Activity, Schedule, Task } from '../../shared/contracts';
 import { botEmojis, pickBotName, type BotOpenSource } from '../../shared/bot-profile';
-import { defaultNodClayAvatar, parseClayAvatar, pickBotClayAvatar } from '../../shared/clay-avatar';
+import {
+  parseClayAvatar,
+  pickBotClayAvatar,
+  type ClayAvatarConfig,
+} from '../../shared/clay-avatar';
 import { botActivity, botPath, botsChanged, toast, type Bot } from '../lib/bots';
+import { useNodAvatar } from '../hooks/use-nod-avatar';
 import { clayRoles } from '../lib/clay-avatar';
 import {
   Blocks,
@@ -182,8 +187,7 @@ function ContextMenu({
 
 const navBleed = 1.4;
 
-function dotColor(avatar: string) {
-  const clay = avatar ? parseClayAvatar(avatar) : defaultNodClayAvatar;
+function dotColor(clay: ClayAvatarConfig | null) {
   return clay ? { ['--bot-dot' as string]: clayRoles(clay.color).base } : undefined;
 }
 
@@ -299,6 +303,7 @@ export function BotNav({
   rail?: boolean;
 }) {
   const known = useRef<Set<string> | null>(null);
+  const nodAvatar = useNodAvatar();
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ bot: Bot; point: { x: number; y: number } }>();
   const [editing, setEditing] = useState<Bot>();
@@ -387,7 +392,7 @@ export function BotNav({
           </span>
           {nodWorking && <span className="sr-only">Working</span>}
           {nodUnread && <span className="sr-only">Unread</span>}
-          {nodUnread && <span className="bot-dot" aria-hidden="true" style={dotColor('')} />}
+          {nodUnread && <span className="bot-dot" aria-hidden="true" style={dotColor(nodAvatar)} />}
         </a>
       </Tooltip>
       <div className="bot-top">
@@ -447,7 +452,7 @@ export function BotNav({
                       {bot.status === 'working' && <span className="sr-only">Working</span>}
                       {bot.status === 'needs_you' && <span className="sr-only">Needs you</span>}
                       {isUnread && (
-                        <span className="bot-dot" style={dotColor(bot.avatar)}>
+                        <span className="bot-dot" style={dotColor(parseClayAvatar(bot.avatar))}>
                           <span className="sr-only">Unread</span>
                         </span>
                       )}
