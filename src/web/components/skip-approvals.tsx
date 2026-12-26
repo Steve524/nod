@@ -79,12 +79,10 @@ export function SkipApprovalsButton({ on, ...props }: SkipApprovalsProps & { on:
           <Popover.Popup
             ref={popup}
             className="skip-approvals-popup"
+            aria-label="Approvals in this conversation"
             initialFocus={popup}
             onKeyDown={keepFocusInside}
           >
-            <Popover.Title className="skip-approvals-title">
-              Approvals in this conversation
-            </Popover.Title>
             <ToggleGroup
               className="skip-approvals-modes"
               aria-label="Approvals"
@@ -104,19 +102,19 @@ export function SkipApprovalsButton({ on, ...props }: SkipApprovalsProps & { on:
                 Skip approvals
               </Toggle>
             </ToggleGroup>
-            <Popover.Description className="skip-approvals-risk">
-              Skipping lets {props.name} send, post and change things without asking you.{' '}
-              <strong>
-                A malicious email or web page could trick {props.name} into doing something you
-                didn’t want.
-              </strong>
+            <Popover.Description>
+              If you skip, a malicious email or web page could trick {props.name}.
             </Popover.Description>
             {error && <Notice kind="error">{error}</Notice>}
             <details className="skip-approvals-more">
               <summary>
-                What it covers
+                Details
                 <ChevronDown size={12} />
               </summary>
+              <p>
+                {props.name} will send, post and change things in this conversation without asking
+                you first. Use it only for work you would have approved anyway.
+              </p>
               <p>
                 <strong>Still asks:</strong> deleting, paying, passwords and sign-ins, security and
                 sharing settings, Nod’s own settings, your own computer, anything your rules say to
@@ -127,7 +125,6 @@ export function SkipApprovalsButton({ on, ...props }: SkipApprovalsProps & { on:
                 <strong>Covers:</strong> work you start here, including its tasks. Schedules,
                 background work, Telegram and WhatsApp still ask.
               </p>
-              <p>Use it only for work you would have approved anyway.</p>
             </details>
           </Popover.Popup>
         </PopoverPositioner>
