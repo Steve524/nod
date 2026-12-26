@@ -78,7 +78,7 @@ Run only the checks needed for the files and behaviour you changed.
 
 - **Docs and media:** formatting, link and visual checks, not application lint, tests or builds. Build the docs site when its pages, configuration or code change.
 - **Application:** start with focused tests. Run broader checks only when the change affects shared behaviour.
-- **Web UI** (`src/web/**`): run `pnpm run check:ui`.
+- **Web UI** (`src/web/**`): run `pnpm run check:ui`. For a visible change, capture [before and after](#before-and-after).
 - **Capability evals:** run `pnpm --dir evals run check` and `pnpm --dir evals test`. The evals themselves call live models, so run them manually (see [evals](docs/src/content/docs/contribute/evals.mdx)).
 - Report fixtures, UI checks and live checks separately.
 
@@ -97,8 +97,23 @@ A test earns its place by exercising real behaviour: skip tautologies, mocks tha
 ## Pull requests and releases
 
 - Push, deploy or publish only with explicit authorization.
+- One request is one pull request. Split only when asked.
+- Fill in the [template](.github/pull_request_template.md). Open with the problem in a sentence or two, then how you fixed it. List your proof under **How to test**; `Tests kept: none` is normal.
+- Apply the fork's matching labels: `bug` for fixes, `enhancement` for features and improvements, `documentation` for docs.
+- End the body with the model and harness, and the reasoning effort when the harness reports it: `Created with <model> (<effort> effort) in <harness>.`
 - Before opening a pull request for a feature a user can see, offer once to make a [feature video](docs/src/content/docs/contribute/feature-videos.md) with the `feature-video` skill. Make it only on a yes.
 - Desktop releases follow [Desktop releases](docs/src/content/docs/contribute/desktop-releases.mdx), including its video and highlights steps. Preparing a release does not authorize a merge or publication.
+
+### Before and after
+
+Every pull request that changes what a user sees shows it inline in the **Summary**, in a `| Before | After |` table: same screen, size, theme and data. Show motion or timing as a short GIF, because GitHub won't play an `.mp4` from a release. A new screen with no "before" gets the after image alone. A feature video doesn't replace the table.
+
+1. **Capture** with `.claude/skills/feature-video/scripts/capture.mjs`, which runs the real frontend on made-up data ([how](.claude/skills/feature-video/SKILL.md#2-capture-the-shipped-ui)). Run the same fixtures and plan twice: on a detached worktree of the base commit for the before, and on your branch for the after. Give each run its own `NOD_CAPTURE_PORT` if they overlap. For anything it can't show, such as the desktop shell, capture only Nod's own window with synthetic data.
+2. **Look** at every image. The change must be easy to spot and nothing private may show.
+3. **Upload** to the fork's `pr-evidence` prerelease, with the branch topic in each file name: `gh release upload pr-evidence <topic>-before.png <topic>-after.png -R Steve524/nod`. If it doesn't exist, first run `gh release create pr-evidence -R Steve524/nod --prerelease --latest=false --title "PR evidence" --notes "Images for pull requests. Not a Nod release."`. The fork is public, so these images are too; a draft release would show them only to maintainers. Being asked to open the pull request covers this upload.
+4. **Embed** `https://github.com/Steve524/nod/releases/download/pr-evidence/<file>` with alt text that says what each image shows, and show the same images in chat.
+
+Never commit these images. If you couldn't capture them, say why in chat and in the body.
 
 ## Documentation
 

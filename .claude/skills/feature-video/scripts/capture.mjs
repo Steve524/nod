@@ -65,7 +65,7 @@ const vite = spawn(
       NOD_CAPTURE_LOG: log,
       NOD_CAPTURE_PORT: String(vitePort),
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'inherit'],
   },
 );
 const port = 9300 + Math.floor(Math.random() * 600);
@@ -102,12 +102,15 @@ const cleanup = () => {
 process.on('exit', cleanup);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-for (let i = 0; i < 150; i++) {
-  try {
-    if ((await fetch(`http://127.0.0.1:${vitePort}/`)).ok) break;
-  } catch {}
+let ready = false;
+for (let i = 0; i < 150 && !ready && vite.exitCode === null; i++) {
   await sleep(200);
+  try {
+    ready = (await fetch(`http://127.0.0.1:${vitePort}/`)).ok;
+  } catch {}
 }
+if (!ready || vite.exitCode !== null)
+  throw new Error(`Vite did not start on port ${vitePort}. Its output is above.`);
 let wsUrl;
 for (let i = 0; i < 75 && !wsUrl; i++) {
   try {

@@ -9,7 +9,7 @@
   },
   "steps": [
     {
-      "goto": "/usage",
+      "goto": "/usage?view=history",
       "wait": 5000
     },
     {
