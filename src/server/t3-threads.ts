@@ -36,15 +36,15 @@ function t3ThreadTarget(target: string) {
   return { threadId: target };
 }
 
-function readThread(result: unknown) {
+export function t3Result<Schema extends z.ZodType>(schema: Schema, result: unknown) {
   const content = (result as { content?: unknown } | null)?.content;
   for (const block of Array.isArray(content) ? content : []) {
     try {
-      const parsed = threadRead.safeParse(JSON.parse(String(block?.text)));
-      if (parsed.success) return parsed.data.thread;
+      const parsed = schema.safeParse(JSON.parse(String(block?.text)));
+      if (parsed.success) return parsed.data;
     } catch {}
   }
-  throw new Error('T3 Code returned no readable thread status.');
+  throw new Error('T3 Code returned no readable result.');
 }
 
 type ThreadCheck = { target: string; connectionId?: string; pathId?: string };
@@ -84,7 +84,7 @@ export async function checkT3Thread(
   call: (args: ReturnType<typeof threadCall>) => Promise<unknown>,
 ) {
   const thread = await call(threadCall(check))
-    .then(readThread)
+    .then((result) => t3Result(threadRead, result).thread)
     .catch((cause: unknown) => {
       throw new Error('T3 Code did not return the thread’s status', { cause });
     });

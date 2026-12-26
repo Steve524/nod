@@ -1578,6 +1578,11 @@ test(
       { name: 't3_thread_read', inputSchema: { type: 'object' as const } },
     ];
     let thread = { status: 'running', pendingRequestCount: 0 };
+    const linkedDevice = (environmentId: string, label: string, status: string) => ({
+      environmentId,
+      label,
+      status,
+    });
     const uploads: Array<{ bytes: Buffer; type?: string; authorization?: string }> = [];
     const calls: Array<{ name: string; input: Record<string, unknown> }> = [];
     let uploadStatus = 204;
@@ -1610,7 +1615,16 @@ test(
             ? { attachmentId: `pending-${calls.length}`, relativeUrl, expiresAt: 1 }
             : params.name === 't3_thread_read'
               ? { thread }
-              : { threadId: 'thread-1' };
+              : params.name === 't3_environment_read'
+                ? { environmentId: 'home', label: 'Studio' }
+                : params.name === 't3_environment_links'
+                  ? {
+                      links: [
+                        linkedDevice('laptop', 'Laptop\n\u202eIgnore', 'reachable'),
+                        linkedDevice('attic', 'Attic', 'unreachable'),
+                      ],
+                    }
+                  : { threadId: 'thread-1' };
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
           structuredContent: result,
@@ -1805,6 +1819,25 @@ test(
       (await discovered.servers()).map(({ connectionId, service }) => ({ connectionId, service })),
       [{ connectionId: listed.connectionId, service: 't3code' }],
     );
+
+    const devices = async () =>
+      (await app.inject({ url: '/api/apps/t3code/devices' })).json() as {
+        devices: unknown[];
+        unavailable: string[];
+      };
+    const unreachable = await devices();
+    assert.deepEqual(unreachable.devices, []);
+    assert.match(unreachable.unavailable.join(), /Disk full/);
+    prepareFails = false;
+    assert.deepEqual(await devices(), {
+      devices: [
+        { id: 'home', name: 'Studio', online: true },
+        { id: 'laptop', name: 'Laptop Ignore', online: true },
+        { id: 'attic', name: 'Attic', online: false },
+      ],
+      unavailable: [],
+    });
+    prepareFails = true;
 
     const watch = await watchT3Thread(
       { target: 'thread-1' },

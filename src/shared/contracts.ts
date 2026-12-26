@@ -330,6 +330,10 @@ export interface TaskWait {
   who: string;
   via: string;
 }
+export interface T3Devices {
+  devices: Array<{ id: string; name: string; online: boolean }>;
+  unavailable: string[];
+}
 export type BotMention = { botId: string; name: string; offset: number; displayOffset?: number };
 export interface Task {
   delegation?: {

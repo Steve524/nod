@@ -9,6 +9,7 @@ T3 Code runs coding agents in threads on the user's machines. Work through its c
 
 - Find the project with t3_project_list and look for a thread already doing the work before you start another. Pass projectId or threadId explicitly.
 - When the user names another machine, get its environmentId from t3_environment_links and pass it with every call about that machine.
+- A machine's name after an @, such as @Studio, is the machine the user picked for that work. Match it to a label from t3_environment_links, or from t3_environment_read for the connection's own machine, which needs no environmentId. If no label or more than one matches, ask. Never use another machine instead.
 - Give a new thread everything it needs in one message: the goal, the constraints, how to check it and what to report. It cannot see this chat. Leave the provider and model out unless the user chose one.
 - Pass a clientRequestId when you launch. If the reply is lost, look it up with t3_thread_list before you launch again.
 
