@@ -70,6 +70,7 @@ import { FeedbackLauncher } from '../components/feedback-discovery';
 import { Button, Notice } from '../ui/ui';
 import type { ModelSelection } from '../../shared/models';
 import { desktopSettingsAvailable } from '../lib/desktop';
+import { touchKeyboard } from '../lib/keyboard';
 import { usePageData } from '../hooks/use-page-data';
 import { api, apiResponse, ApiError, errorMessage, post, responseError } from '../lib/api';
 import { analyticsForCurrentSession, captureAnalytics } from '../lib/analytics';
@@ -814,16 +815,13 @@ export function Chat({
     const timer = window.setInterval(() => void refreshTrust(), 60_000);
     return () => window.clearInterval(timer);
   }, [refreshTrust, spendingPaused, trustRefreshKey]);
+  const connectedApps = connections
+    ?.filter((connection) => connection.status === 'connected')
+    .flatMap((connection) => connection.accessPaths?.map((path) => path.id) ?? [connection.slug])
+    .join('\n');
   const connectedAppIds = useMemo(
-    () =>
-      new Set(
-        connections
-          ?.filter((connection) => connection.status === 'connected')
-          .flatMap(
-            (connection) => connection.accessPaths?.map((path) => path.id) ?? [connection.slug],
-          ) ?? [],
-      ),
-    [connections],
+    () => new Set(connectedApps ? connectedApps.split('\n') : []),
+    [connectedApps],
   );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -863,13 +861,13 @@ export function Chat({
   };
   const emptyChat = Boolean(chat) && state.messages.length === 0;
   useEffect(() => {
-    if (emptyChat) requestAnimationFrame(() => composer.current?.focus());
+    if (emptyChat && !touchKeyboard()) requestAnimationFrame(() => composer.current?.focus());
   }, [chat?.id, emptyChat]);
   useEffect(() => {
     const focus = (event: Event) => {
       if (!visibleRef.current || !composer.current) return;
       event.preventDefault();
-      composer.current.focus();
+      if (!touchKeyboard()) composer.current.focus();
     };
     window.addEventListener('nod:focus-composer', focus);
     return () => window.removeEventListener('nod:focus-composer', focus);

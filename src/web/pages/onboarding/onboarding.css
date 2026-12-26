@@ -2,7 +2,7 @@
   --ob-navigation-height: 88px;
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: calc(100dvh - var(--keyboard-height, 0px));
   overflow: hidden;
   background: var(--color-bg-page);
   color: var(--color-text);
@@ -246,7 +246,7 @@
 }
 .ob-footer {
   position: fixed;
-  bottom: 0;
+  bottom: var(--keyboard-height, 0px);
   left: 50%;
   z-index: 1;
   display: flex;
@@ -293,6 +293,9 @@
 }
 @media (max-width: 640px) {
   .ob {
+    --ob-navigation-height: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+  :root[data-keyboard] .ob {
     --ob-navigation-height: 72px;
   }
   .ob-header {
@@ -309,7 +312,10 @@
   }
   .ob-footer {
     gap: 6px;
-    padding: 16px;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  :root[data-keyboard] .ob-footer {
+    padding-bottom: 16px;
   }
   .ob-footer-end {
     gap: 6px;

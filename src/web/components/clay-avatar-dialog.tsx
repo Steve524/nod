@@ -14,6 +14,7 @@ import {
   setClayFinish,
   useClayFinish,
 } from '../lib/clay-avatar';
+import { touchKeyboard } from '../lib/keyboard';
 import { ClayAvatar } from './clay-avatar';
 import { Pencil } from '../ui/icons';
 import { Button, Dialog, DialogContent, DialogTitle, Notice } from '../ui/ui';
@@ -73,7 +74,7 @@ export function ClayAvatarDialog({
   }, [open, avatar, fallbackAvatar, initialName]);
 
   useEffect(() => {
-    if (!open || mode !== 'create') return;
+    if (!open || mode !== 'create' || touchKeyboard()) return;
     const frame = requestAnimationFrame(() => nameInput.current?.select());
     return () => cancelAnimationFrame(frame);
   }, [open, mode, initialName]);
@@ -99,7 +100,7 @@ export function ClayAvatarDialog({
         aria-describedby={undefined}
         finalFocus={finalFocus}
         initialFocus={
-          mode === 'create'
+          mode === 'create' && !touchKeyboard()
             ? undefined
             : () => document.querySelector<HTMLElement>('.dialog-content.clay-dialog')
         }
@@ -143,7 +144,7 @@ export function ClayAvatarDialog({
                       spellCheck={false}
                       maxLength={botNameLimit}
                       disabled={busy}
-                      autoFocus={mode === 'create'}
+                      autoFocus={mode === 'create' && !touchKeyboard()}
                       aria-label="Name"
                       onChange={(event) => {
                         setName(event.target.value);

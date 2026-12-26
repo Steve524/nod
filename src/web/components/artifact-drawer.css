@@ -308,6 +308,10 @@
     padding-left: 12px;
   }
 
+  .artifact-drawer-actions {
+    margin-left: auto;
+  }
+
   .artifact-drawer-nav span,
   .artifact-drawer-expand {
     display: none;

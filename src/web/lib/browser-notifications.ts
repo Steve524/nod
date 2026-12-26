@@ -2,6 +2,7 @@ import type { Message, Preferences } from '../../shared/contracts';
 import { navigate } from './navigation';
 import { desktopSettingsAvailable } from './desktop';
 import { captureAnalytics } from './analytics';
+import { homeScreenApp } from './home-screen';
 
 const changed = 'nod:browser-notifications';
 const invalidatedChoices = new Set<string>();
@@ -11,6 +12,7 @@ const foregroundKey = (ownerId: string) => `nod.browser-notifications.foreground
 export function browserNotificationStatus(ownerId: string) {
   const available =
     !desktopSettingsAvailable() &&
+    !homeScreenApp() &&
     window.isSecureContext &&
     typeof window.navigator.locks?.request === 'function' &&
     typeof window.Notification === 'function';

@@ -19,6 +19,9 @@
   font-weight: 550;
   line-height: 1.5;
 }
+.account-region > .field-hint:only-child {
+  padding: 12px 0;
+}
 .account-region .field-hint {
   margin: 2px 0 0;
   font-size: 13px;

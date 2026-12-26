@@ -18,7 +18,7 @@ import { ChatBot, ChatBots, botIdOf, botPath, focusMessage, type Bot } from '../
 import { openWork } from '../lib/open-work';
 import { createPortal } from 'react-dom';
 import { CalendarClock, Copy, Check, CornerUpLeft, Ellipsis, SmilePlus } from '../ui/common-icons';
-import Markdown from 'react-markdown';
+import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
@@ -408,6 +408,34 @@ export const MessageText = memo(function MessageText({
   );
 });
 
+const blockComponents: Components = {
+  table: ({ node, ...props }) => (
+    <CopyBlock table>
+      <table {...props} tabIndex={0} />
+    </CopyBlock>
+  ),
+  pre: ({ node, ...props }) => (
+    <CopyBlock>
+      <pre {...props} />
+    </CopyBlock>
+  ),
+  img: ({ src, alt }) =>
+    typeof src === 'string' && /^\/api\/artifacts\/[a-f0-9-]+$/.test(src) ? (
+      <img src={src} alt={alt ?? ''} loading="lazy" />
+    ) : (
+      <span>{alt || 'Image'}</span>
+    ),
+  input: ({ checked }) => (
+    <input
+      type="checkbox"
+      className="message-task-checkbox"
+      checked={checked ?? false}
+      readOnly
+      disabled
+    />
+  ),
+};
+
 function FormattedMessage({
   text,
   connectedAppIds,
@@ -442,16 +470,7 @@ function FormattedMessage({
               rehypeDropBlankMessage,
             ]}
             components={{
-              table: ({ node, ...props }) => (
-                <CopyBlock table>
-                  <table {...props} tabIndex={0} />
-                </CopyBlock>
-              ),
-              pre: ({ node, ...props }) => (
-                <CopyBlock>
-                  <pre {...props} />
-                </CopyBlock>
-              ),
+              ...blockComponents,
               a: ({ href, children, node }) => {
                 if (href?.startsWith('#mention-'))
                   return <span className="bot-mention">{children}</span>;
@@ -498,21 +517,6 @@ function FormattedMessage({
                   </a>
                 );
               },
-              img: ({ src, alt }) =>
-                typeof src === 'string' && /^\/api\/artifacts\/[a-f0-9-]+$/.test(src) ? (
-                  <img src={src} alt={alt ?? ''} loading="lazy" />
-                ) : (
-                  <span>{alt || 'Image'}</span>
-                ),
-              input: ({ checked }) => (
-                <input
-                  type="checkbox"
-                  className="message-task-checkbox"
-                  checked={checked ?? false}
-                  readOnly
-                  disabled
-                />
-              ),
             }}
           >
             {text}

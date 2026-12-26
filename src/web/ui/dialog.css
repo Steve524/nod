@@ -43,6 +43,9 @@ body:has(> .dialog-portal > .dialog-content[data-open]) {
   letter-spacing: -0.02em;
   margin-bottom: 8px;
 }
+.dialog-content:has(> .dialog-close) > h2 {
+  padding-right: 32px;
+}
 .dialog-content > p {
   font-size: var(--text-control);
   line-height: 1.6;

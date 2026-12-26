@@ -23,9 +23,11 @@
   pointer-events: auto;
 }
 
-.file-actions > :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover {
-  color: var(--color-text);
-  background: var(--control-hover);
+@media (hover: hover) and (pointer: fine) {
+  .file-actions > :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover {
+    color: var(--color-text);
+    background: var(--control-hover);
+  }
 }
 
 .attachment-card > .file-actions,
@@ -48,14 +50,16 @@
   box-shadow: var(--shadow-sm);
 }
 
-.attachment-card
-  > .file-actions
-  > :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover,
-.attachment-image-item
-  > .file-actions
-  > :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover,
-.attachment-video-toolbar :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover {
-  background: var(--control-hover);
+@media (hover: hover) and (pointer: fine) {
+  .attachment-card
+    > .file-actions
+    > :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover,
+  .attachment-image-item
+    > .file-actions
+    > :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover,
+  .attachment-video-toolbar :is(.button, a, .tooltip-disabled-trigger, .action-menu-root):hover {
+    background: var(--control-hover);
+  }
 }
 
 .file-actions > :is(.tooltip-disabled-trigger, .action-menu-root) > .button {

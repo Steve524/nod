@@ -127,7 +127,7 @@ The sidebar is 96 px wide when collapsed and 224 px when expanded. Keep its 44 p
 
 On a phone, each page header has the button that opens the sidebar. An app on the home screen has no browser Back button, so a page without this button has no way out. Buttons and switches get a larger touch area than their visible size on touch screens.
 
-Keep controls clear of the iPhone home bar with `env(safe-area-inset-bottom)`. When the on-screen keyboard opens, `src/web/lib/keyboard.ts` sets `--keyboard-height`. Subtract it from the height of a full-screen surface, so its controls stay above the keyboard.
+Keep controls clear of the iPhone home bar with `env(safe-area-inset-bottom)`. When the on-screen keyboard opens, `src/web/lib/keyboard.ts` sets `--keyboard-height`. Subtract it from the height of a full-screen surface, so its controls stay above the keyboard. Don't focus a text field on a touch screen until the person taps it, because focus opens the keyboard. `touchKeyboard()` in the same file tells you when to skip it.
 
 The sidebar toggle sits at the middle of its divider. Its rounded panel outline has a wider sidebar pane when open and a narrow inset when closed. Keep a 44 × 44 px target around the 32 × 32 px circular face. Reveal it near the edge after 120 ms, wait 300 ms before hiding it, and keep it visible through the sidebar transition. Keyboard focus and touch keep it available; reduced motion removes the animation and delays.
 

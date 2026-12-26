@@ -56,7 +56,7 @@
 
 @media (max-width: 600px) {
   .ob-welcome {
-    padding: 16px 24px 24px;
+    padding: 16px 24px calc(24px + env(safe-area-inset-bottom, 0px));
   }
   .ob-welcome-content {
     gap: 28px;
