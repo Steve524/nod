@@ -64,6 +64,7 @@ export {
   Send,
   Settings,
   ShieldCheck,
+  ShieldOff,
   Smile,
   SmilePlus,
   Square,

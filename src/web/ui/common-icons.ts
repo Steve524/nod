@@ -9,6 +9,7 @@ import {
   Presentation as LucidePresentation,
   Repeat as LucideRepeat,
   Route as LucideRoute,
+  ShieldOff as LucideShieldOff,
 } from 'lucide-react';
 import * as drawings from './icon-drawings';
 import { n8nIcon, lucideIcon } from './core-icons';
@@ -73,3 +74,4 @@ export const Pause = lucideIcon(LucidePause);
 export const Presentation = lucideIcon(LucidePresentation);
 export const Repeat = lucideIcon(LucideRepeat);
 export const Route = lucideIcon(LucideRoute);
+export const ShieldOff = lucideIcon(LucideShieldOff);
