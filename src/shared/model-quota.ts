@@ -1,4 +1,5 @@
 import { modelProviderNames } from './models.ts';
+import { blood } from './blood.ts';
 
 export interface ModelFailureSummary {
   kind:
@@ -39,6 +40,15 @@ function formatRetryDelay(retryAfterMs?: number) {
   const unit =
     seconds < 60 ? 'second' : seconds < 3600 ? 'minute' : seconds < 172800 ? 'hour' : 'day';
   return `about ${amount} ${unit}${amount === 1 ? '' : 's'}`;
+}
+
+export function bloodFormatRetryDelay(retryAfterMs?: number) {
+  if (retryAfterMs === undefined) return '';
+  try {
+    return blood.text('nod_model_format_retry_delay', retryAfterMs);
+  } catch {
+    return formatRetryDelay(retryAfterMs);
+  }
 }
 
 export function modelFailureAdvice(text: string) {

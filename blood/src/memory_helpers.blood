@@ -1,0 +1,120 @@
+namespace nod
+
+priv fn memory_write_text(value: str, mut out: [u8]) -> i32 {
+    if value.len() > out.len() { return -value.len().to_i32() }
+    std.slice.copy_from(mut out, std.bytes.of_str(value)).to_i32()
+}
+
+priv fn memory_word_char(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+priv fn memory_lower_word(value: [u8], from: u64, to: u64) -> str {
+    std.text.ascii_lower_str(std.text.from_utf8_lossy(value[from..to]))
+}
+
+priv fn words(value: [u8]) -> Vec<str> {
+    let result: Vec<str> = []
+    let start: u64 = 0
+    let at: u64 = 0
+    while at <= value.len() {
+        if at == value.len() || !memory_word_char(value[at]) {
+            if at > start {
+                let word = memory_lower_word(value, start, at)
+                if (word.len() > 1 || word.byte(0) >= '0' && word.byte(0) <= '9') && !result.contains(word) { result.push(move word) }
+            }
+            at += 1
+            start = at
+        } else { at += 1 }
+    }
+    result
+}
+
+priv fn matches(tokens: [str], term: str) -> bool {
+    for token in tokens {
+        if token == term || (term.len() > 2 && token.starts_with(term)) { return true }
+    }
+    false
+}
+
+@export("memory_path")
+pub fn path(area: [u8], slug: [u8], mut out: [u8]) -> i32 {
+    let result = std.text.from_utf8_lossy(area)
+    result.push("/")
+    result.push(std.text.from_utf8_lossy(slug))
+    memory_write_text(result, mut out)
+}
+
+@export("memory_status")
+pub fn status(origin: [u8], sources: u32, mut out: [u8]) -> i32 {
+    let value = std.text.from_utf8_lossy(origin)
+    let result = if value == "stated" { "stated" } else if value == "email" || sources > 1 { "observed" } else { "tentative" }
+    memory_write_text(result, mut out)
+}
+
+@export("memory_rank")
+pub fn rank(query: [u8], name: [u8], abstract: [u8], body: [u8]) -> i32 {
+    let terms = words(query)
+    let name_words = words(name)
+    let abstract_words = words(abstract)
+    let body_words = words(body)
+    let score: u64 = 0
+    for term in terms {
+        if matches(name_words, term) { score += 3 }
+        if matches(abstract_words, term) { score += 2 }
+        if matches(body_words, term) { score += 1 }
+    }
+    score.to_i32()
+}
+
+@export("memory_slug")
+pub fn slug(text: [u8], taken: [u8], mut out: [u8]) -> i32 {
+    let source = words(text)
+    let result = ""
+    let count: u64 = 0
+    for word in source {
+        if count == 6 { break }
+        if result.len() > 0 { result.push("-") }
+        result.push(word)
+        count += 1
+    }
+    let base = result[0..std.num.min(result.len(), 44)]
+    let base = if base.is_empty() { "note" } else { base }
+    let taken_text = std.text.from_utf8_lossy(taken)
+    let value = ""
+    value.push(base)
+    let n: u64 = 2
+    while taken_text.contains("\n$value\n") || taken_text.starts_with("$value\n") || taken_text.ends_with("\n$value") || taken_text == value {
+        let suffix = "-$n"
+        let limit = 47 - suffix.len()
+        let candidate = base[0..std.num.min(base.len(), limit)].trim()
+        let end = candidate.len()
+        while end > 0 && candidate.byte(end - 1) == '-' { end -= 1 }
+        value.clear()
+        value.push(candidate[0..end])
+        value.push(suffix)
+        n += 1
+    }
+    memory_write_text(value, mut out)
+}
+
+test "memory path and status preserve tree semantics" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = path(std.bytes.of_str("about"), std.bytes.of_str("alice"), mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "about/alice"
+    let length = status(std.bytes.of_str("email"), 0, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "observed"
+    let length = status(std.bytes.of_str("inferred"), 1, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "tentative"
+    let length = status(std.bytes.of_str("inferred"), 0, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "tentative"
+}
+
+test "memory ranking uses name, abstract and body weights" {
+    assert rank(std.bytes.of_str("ali"), std.bytes.of_str("alice"), std.bytes.of_str("friend"), std.bytes.of_str("hello")) == 3
+    assert rank(std.bytes.of_str("friend"), std.bytes.of_str("alice"), std.bytes.of_str("friend"), std.bytes.of_str("friend")) == 3
+    assert rank(std.bytes.of_str("x"), std.bytes.of_str("xylophone"), std.bytes.of_str("x"), std.bytes.of_str("x")) == 0
+}
+
+
+

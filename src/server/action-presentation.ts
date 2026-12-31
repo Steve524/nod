@@ -1,6 +1,7 @@
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { blood } from '../shared/blood.ts';
 import { shorten } from '../shared/text.ts';
 
 const apps: Record<string, string> = {
@@ -31,6 +32,11 @@ export function actionTitle(action: string) {
     app: apps[app!] ?? `${app![0]}${app!.slice(1).toLowerCase()}`,
     label: words.join(' ').toLowerCase(),
   };
+}
+
+export function bloodActionTitle(action: string) {
+  const [app = '', label = ''] = blood.text('action_title', action).split('\n');
+  return { app, label };
 }
 
 const nodActions: Array<[string, string]> = [
@@ -75,6 +81,13 @@ export function approvalTitle(action: string) {
   const title = label ? `${label[0]!.toUpperCase()}${label.slice(1)}` : 'Run an action';
   if (mcp || action.startsWith('CONNECTED_')) return { title, app: '', slug: '' };
   return { title, app, slug: action.split('_')[0]!.toLowerCase() };
+}
+
+export function bloodApprovalTitle(action: string) {
+  const [title = 'Run an action', app = '', slug = ''] = blood
+    .text('approval_title', action)
+    .split('\n');
+  return { title, app, slug };
 }
 
 export function gmailMessageTarget(result: unknown, expectedId: string) {

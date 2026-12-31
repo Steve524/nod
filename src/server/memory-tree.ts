@@ -10,6 +10,7 @@ import {
   type MemoryView,
 } from '../shared/memory.ts';
 import { holdsCard, secretToken } from '../shared/secret-text.ts';
+import { blood } from '../shared/blood.ts';
 
 export const areas = memoryAreas;
 export const maxBytes = 256 * 1024;
@@ -167,6 +168,14 @@ export const isEmpty = (tree: Tree) =>
   !tree.skillArchive.length;
 
 export const pathOf = (entry: { area: Area; slug: string }) => `${entry.area}/${entry.slug}`;
+
+export const bloodPathOf = (area: Area, slug: string) => blood.text('memory_path', area, slug);
+export const bloodStatusOf = (origin: Entry['origin'], sources: number) =>
+  blood.text('memory_status', origin, sources);
+export const bloodRank = (query: string, name: string, abstract: string, body: string) =>
+  blood.number('memory_rank', query, name, abstract, body);
+export const bloodSlug = (text: string, taken: string[]) =>
+  blood.text('memory_slug', text, taken.join('\n'));
 const bySlug = (a: Entry, b: Entry) => a.slug.localeCompare(b.slug);
 export const locate = (tree: Tree, target: string) =>
   tree.entries.find((entry) => pathOf(entry) === target);

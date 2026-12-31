@@ -1,3 +1,5 @@
+import { blood } from './blood.ts';
+
 export const apiKeyModelProviders = [
   'openai',
   'anthropic',
@@ -94,6 +96,39 @@ export function lighterEffort(efforts: ModelEffort[], current: ModelEffort): Mod
     efforts.find((level) => level === 'minimal');
   if (target && (chosen < 0 || rank(target) < chosen)) return target;
   return efforts.includes(current) ? current : efforts[0];
+}
+
+function bloodEffortIndex(name: string, efforts: ModelEffort[], current?: ModelEffort) {
+  try {
+    const index = blood.number(name, efforts.join('\n'), ...(current ? [current] : []));
+    return index >= 0 && index < efforts.length ? efforts[index]! : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function bloodLightestEffort(efforts: ModelEffort[]) {
+  return bloodEffortIndex('nod_model_lightest_effort', efforts) ?? lightestEffort(efforts);
+}
+
+export function bloodCheckEffort(efforts: ModelEffort[]) {
+  return bloodEffortIndex('nod_model_check_effort', efforts) ?? checkEffort(efforts);
+}
+
+export function bloodLighterEffort(efforts: ModelEffort[], current: ModelEffort) {
+  return (
+    bloodEffortIndex('nod_model_lighter_effort', efforts, current) ??
+    lighterEffort(efforts, current)
+  );
+}
+
+export function bloodSupportsLongCacheWrites(api: unknown) {
+  if (typeof api !== 'string') return supportsLongCacheWrites(api);
+  try {
+    return blood.number('nod_model_supports_long_cache_writes', api) === 1;
+  } catch {
+    return supportsLongCacheWrites(api);
+  }
 }
 
 export interface ModelChoice {
