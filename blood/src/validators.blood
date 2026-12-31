@@ -1,0 +1,196 @@
+﻿namespace nod
+
+priv fn write_validator_text(value: str, mut out: [u8]) -> i32 {
+    if value.len() > out.len() { return -value.len().to_i32() }
+    std.slice.copy_from(mut out, std.bytes.of_str(value)).to_i32()
+}
+
+priv fn ascii_lower(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+
+priv fn equal_ascii(value: [u8], expected: str) -> bool {
+    if value.len() != expected.len() { return false }
+    for i in 0..value.len() {
+        if ascii_lower(value[i]) != ascii_lower(expected.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn starts_ascii(value: [u8], expected: str) -> bool {
+    if value.len() < expected.len() { return false }
+    equal_ascii(value[0..expected.len()], expected)
+}
+
+priv fn ends_ascii(value: [u8], expected: str) -> bool {
+    value.len() >= expected.len() && equal_ascii(value[value.len() - expected.len()..], expected)
+}
+
+@export("validator_public_ipv4")
+pub fn public_ipv4(input: [u8]) -> i32 {
+    let values: Vec<u64> = []
+    let current: u64 = 0
+    let digits: u64 = 0
+    for byte in input {
+        if byte == '.' {
+            if digits == 0 || values.len() >= 4 { return 0 }
+            values.push(current)
+            current = 0
+            digits = 0
+        } else if byte >= '0' && byte <= '9' {
+            if digits >= 3 { return 0 }
+            current = current * 10 + (byte - '0').to_u64()
+            digits += 1
+        } else { return 0 }
+    }
+    if digits == 0 || values.len() != 3 { return 0 }
+    values.push(current)
+    for part in values { if part > 255 { return 0 } }
+    let a = values[0]
+    let b = values[1]
+    let c = values[2]
+    if a == 0 || a == 10 || a == 127 || a >= 224 ||
+        (a == 100 && b >= 64 && b <= 127) ||
+        (a == 169 && b == 254) ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && ((b == 0 && (c == 0 || c == 2)) || b == 168 || (b == 88 && c == 99))) ||
+        (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
+        (a == 203 && b == 0 && c == 113) { return 0 }
+    1
+}
+
+priv fn kind_from_type(value: [u8]) -> str {
+    if equal_ascii(value, "application/x-tgsticker") { return "sticker" }
+    if starts_ascii(value, "image/") &&
+        (ends_ascii(value, "png") || ends_ascii(value, "jpeg") || ends_ascii(value, "webp") ||
+        ends_ascii(value, "gif") || ends_ascii(value, "avif") || ends_ascii(value, "bmp") || ends_ascii(value, "svg+xml")) { return "image" }
+    if starts_ascii(value, "audio/") &&
+        (ends_ascii(value, "mpeg") || ends_ascii(value, "wav") || ends_ascii(value, "x-wav") ||
+        ends_ascii(value, "webm") || ends_ascii(value, "ogg") || ends_ascii(value, "mp4") ||
+        ends_ascii(value, "aac") || ends_ascii(value, "flac") || ends_ascii(value, "x-m4a")) { return "audio" }
+    if starts_ascii(value, "video/") &&
+        (ends_ascii(value, "mp4") || ends_ascii(value, "webm") || ends_ascii(value, "ogg") || ends_ascii(value, "quicktime")) { return "video" }
+    if equal_ascii(value, "application/pdf") { return "pdf" }
+    if equal_ascii(value, "text/markdown") || equal_ascii(value, "text/x-markdown") { return "markdown" }
+    if equal_ascii(value, "text/html") || equal_ascii(value, "application/xhtml+xml") { return "html" }
+    if equal_ascii(value, "text/csv") || equal_ascii(value, "application/csv") || equal_ascii(value, "text/tab-separated-values") { return "csv" }
+    if starts_ascii(value, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") ||
+        equal_ascii(value, "application/vnd.ms-excel") || equal_ascii(value, "application/vnd.ms-excel.sheet.macroenabled.12") ||
+        equal_ascii(value, "application/vnd.oasis.opendocument.spreadsheet") { return "spreadsheet" }
+    if equal_ascii(value, "application/vnd.openxmlformats-officedocument.wordprocessingml.document") { return "document" }
+    if equal_ascii(value, "application/vnd.openxmlformats-officedocument.presentationml.presentation") { return "presentation" }
+    if equal_ascii(value, "application/zip") || equal_ascii(value, "application/x-zip-compressed") { return "archive" }
+    if starts_ascii(value, "text/") || equal_ascii(value, "application/json") || equal_ascii(value, "application/ld+json") ||
+        equal_ascii(value, "application/xml") || equal_ascii(value, "application/yaml") || equal_ascii(value, "application/ yaml") ||
+        equal_ascii(value, "application/x-yaml") || equal_ascii(value, "application/javascript") || equal_ascii(value, "application/x-sh") ||
+        equal_ascii(value, "application/sql") || equal_ascii(value, "application/toml") { return "text" }
+    ""
+}
+
+priv fn extension_kind(extension: [u8]) -> str {
+    if equal_ascii(extension, "tgs") { return "sticker" }
+    if equal_ascii(extension, "pdf") { return "pdf" }
+    if equal_ascii(extension, "md") || equal_ascii(extension, "markdown") || equal_ascii(extension, "mdx") { return "markdown" }
+    if equal_ascii(extension, "html") || equal_ascii(extension, "htm") { return "html" }
+    if equal_ascii(extension, "csv") || equal_ascii(extension, "tsv") { return "csv" }
+    if equal_ascii(extension, "xlsx") || equal_ascii(extension, "xlsm") || equal_ascii(extension, "xls") || equal_ascii(extension, "ods") { return "spreadsheet" }
+    if equal_ascii(extension, "docx") { return "document" }
+    if equal_ascii(extension, "pptx") { return "presentation" }
+    if equal_ascii(extension, "zip") { return "archive" }
+    if equal_ascii(extension, "mp4") || equal_ascii(extension, "m4v") || equal_ascii(extension, "mov") || equal_ascii(extension, "webm") || equal_ascii(extension, "ogv") { return "video" }
+    if equal_ascii(extension, "mp3") || equal_ascii(extension, "wav") || equal_ascii(extension, "m4a") || equal_ascii(extension, "aac") || equal_ascii(extension, "flac") || equal_ascii(extension, "ogg") || equal_ascii(extension, "oga") || equal_ascii(extension, "opus") { return "audio" }
+    if equal_ascii(extension, "png") || equal_ascii(extension, "jpg") || equal_ascii(extension, "jpeg") || equal_ascii(extension, "webp") || equal_ascii(extension, "gif") || equal_ascii(extension, "avif") || equal_ascii(extension, "bmp") || equal_ascii(extension, "svg") { return "image" }
+    let text_extensions = "txt log json jsonl ndjson xml yaml yml toml ini cfg conf env js mjs cjs jsx ts tsx py rb go rs java kt kts swift c h cc cpp hpp cs php sh bash zsh fish ps1 sql css scss sass less graphql gql vue svelte r lua pl dart scala ex exs erl hs clj tf hcl proto diff patch srt vtt ics vcf rst tex bib"
+    for item in text_extensions.split(" ") { if item == std.text.from_utf8_lossy(extension) { return "text" } }
+    ""
+}
+
+@export("validator_attachment_kind")
+pub fn attachment_kind(mime: [u8], name: [u8], mut out: [u8]) -> i32 {
+    let type_end: u64 = 0
+    while type_end < mime.len() && mime[type_end] != ';' { type_end += 1 }
+    let declared = kind_from_type(mime[0..type_end])
+    let extension: [u8] = []
+    let dot: u64 = 0
+    for i in 0..name.len() { if name[i] == '.' { dot = i } }
+    if dot + 1 < name.len() {
+        let valid = true
+        for i in dot + 1..name.len() { if !((name[i] >= 'a' && name[i] <= 'z') || (name[i] >= 'A' && name[i] <= 'Z') || (name[i] >= '0' && name[i] <= '9')) { valid = false } }
+        if valid { extension = name[dot + 1..] }
+    }
+    let ext = extension_kind(extension)
+    let result = if ends_ascii(name, ".n8n.json") { "n8n-workflow" } else if declared == "audio" && ext == "video" { declared } else if !ext.is_empty() { ext } else { declared }
+    write_validator_text(result, mut out)
+}
+
+priv fn whitespace(c: u8) -> bool { c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+@export("validator_security_code")
+pub fn security_code(input: [u8], mut out: [u8]) -> i32 {
+    let start: u64 = 0
+    while start < input.len() && whitespace(input[start]) { start += 1 }
+    let end = input.len()
+    while end > start && whitespace(input[end - 1]) { end -= 1 }
+    let bare_end = if end > start && (input[end - 1] == '.' || input[end - 1] == '!') { end - 1 } else { end }
+    if bare_end - start >= 3 && bare_end - start <= 4 {
+        let ok = true
+        for i in start..bare_end { if !digit(input[i]) { ok = false } }
+        if ok { return write_validator_text(std.text.from_utf8_lossy(input[start..bare_end]), mut out) }
+    }
+    let found: Vec<str> = []
+    let labels = ["security code", "cvv", "cvc"]
+    for label in labels {
+        let mut_at: u64 = 0
+        while mut_at + label.len() <= input.len() {
+            if equal_ascii(input[mut_at..mut_at + label.len()], label) {
+                let pos = mut_at + label.len()
+                while pos < input.len() && whitespace(input[pos]) { pos += 1 }
+                if pos + 2 < input.len() && (input[pos] == ':' || input[pos] == '=') {
+                    pos += 1
+                    while pos < input.len() && whitespace(input[pos]) { pos += 1 }
+                }
+                let number = pos
+                while pos < input.len() && digit(input[pos]) { pos += 1 }
+                if pos - number >= 3 && pos - number <= 4 && (pos == input.len() || !digit(input[pos])) {
+                    found.push(std.text.from_utf8_lossy(input[number..pos]))
+                }
+            }
+            mut_at += 1
+        }
+    }
+    if found.len() == 1 { write_validator_text(found[0], mut out) } else { 0 }
+}
+
+test "public IPv4 blocks reserved ranges and accepts public addresses" {
+    assert public_ipv4(std.bytes.of_str("8.8.8.8")) == 1
+    assert public_ipv4(std.bytes.of_str("10.0.0.1")) == 0
+    assert public_ipv4(std.bytes.of_str("192.168.1.1")) == 0
+    assert public_ipv4(std.bytes.of_str("1.2.3.256")) == 0
+    assert public_ipv4(std.bytes.of_str("01.2.3.4")) == 1
+}
+
+test "attachment kind prefers extension except audio video conflict" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = attachment_kind(std.bytes.of_str("application/octet-stream"), std.bytes.of_str("photo.JPG"), mut out)
+    assert length == 5
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "image"
+    let length = attachment_kind(std.bytes.of_str("audio/mpeg"), std.bytes.of_str("clip.mp4"), mut out)
+    assert length == 5
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "audio"
+    let length = attachment_kind(std.bytes.of_str("application/json"), std.bytes.of_str("flow.n8n.json"), mut out)
+    assert length == 12
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "n8n-workflow"
+}
+
+test "security code accepts bare and uniquely labeled codes" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = security_code(std.bytes.of_str(" 1234! "), mut out)
+    assert length == 4
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "1234"
+    let length = security_code(std.bytes.of_str("CVV: 987"), mut out)
+    assert length == 3
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "987"
+    assert security_code(std.bytes.of_str("cvv 123 and cvc 456"), mut out) == 0
+}

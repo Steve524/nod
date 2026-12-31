@@ -5,7 +5,11 @@ export function bloodIsPublicIpv4Address(address: string): boolean {
 }
 
 export function bloodAttachmentKind(mimeType: string, name = ''): string | null {
-  const value = blood.text('validator_attachment_kind', mimeType, name);
+  const value = blood.text(
+    'validator_attachment_kind',
+    mimeType.split(';', 1)[0].trim().toLowerCase(),
+    name,
+  );
   return value || null;
 }
 

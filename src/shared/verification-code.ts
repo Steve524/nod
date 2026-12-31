@@ -1,3 +1,5 @@
+import { bloodSecurityCodeIn } from './validator-blood.ts';
+
 type VerificationReply =
   { kind: 'code'; code: string } | { kind: 'wrapped' } | { kind: 'invalid' } | { kind: 'ordinary' };
 
@@ -26,4 +28,3 @@ export function classifyVerificationReply(text: string): VerificationReply {
 export function securityCodeIn(text: string) {
   return bloodSecurityCodeIn(text);
 }
-import { bloodSecurityCodeIn } from './validator-blood.ts';
