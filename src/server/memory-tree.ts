@@ -167,15 +167,8 @@ export const isEmpty = (tree: Tree) =>
   !tree.skills.length &&
   !tree.skillArchive.length;
 
-export const pathOf = (entry: { area: Area; slug: string }) => `${entry.area}/${entry.slug}`;
-
-export const bloodPathOf = (area: Area, slug: string) => blood.text('memory_path', area, slug);
-export const bloodStatusOf = (origin: Entry['origin'], sources: number) =>
-  blood.text('memory_status', origin, sources);
-export const bloodRank = (query: string, name: string, abstract: string, body: string) =>
-  blood.number('memory_rank', query, name, abstract, body);
-export const bloodSlug = (text: string, taken: string[]) =>
-  blood.text('memory_slug', text, taken.join('\n'));
+export const pathOf = (entry: { area: Area; slug: string }) =>
+  blood.text('memory_path', entry.area, entry.slug);
 const bySlug = (a: Entry, b: Entry) => a.slug.localeCompare(b.slug);
 export const locate = (tree: Tree, target: string) =>
   tree.entries.find((entry) => pathOf(entry) === target);
@@ -200,32 +193,16 @@ export const same = (a: string, b: string) => {
 
 const abstractOf = (entry: Entry) => entry.abstract ?? entry.text;
 export const statusOf = (entry: Entry) =>
-  entry.origin === 'stated'
-    ? 'stated'
-    : entry.origin === 'email' || entry.sources.length > 1
-      ? 'observed'
-      : 'tentative';
+  blood.text('memory_status', entry.origin, entry.sources.length) as
+    'stated' | 'observed' | 'tentative';
 
 export function freeSlug(tree: Tree, target: Area, base: string) {
-  const taken = new Set(tree.entries.filter((entry) => entry.area === target).map((e) => e.slug));
-  let value = base;
-  for (let n = 2; taken.has(value); n++)
-    value = `${base.slice(0, 47 - String(n).length).replace(/-+$/, '')}-${n}`;
-  return value;
+  const taken = tree.entries.filter((entry) => entry.area === target).map((entry) => entry.slug);
+  return blood.text('memory_free_slug', base, taken.join('\n'));
 }
 
 export const slugFor = (tree: Tree, target: Area, text: string) =>
-  freeSlug(
-    tree,
-    target,
-    fold(text)
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 1 || /\d/.test(word))
-      .slice(0, 6)
-      .join('-')
-      .slice(0, 44)
-      .replace(/-+$/, '') || 'note',
-  );
+  freeSlug(tree, target, blood.text('memory_slug', fold(text)));
 
 export const areaEntries = (tree: Tree, target: Area) =>
   tree.entries.filter((entry) => entry.area === target);
@@ -377,9 +354,6 @@ export function indexLayout(tree: Tree, options: { tentative?: boolean } = {}) {
   return index;
 }
 
-const matches = (tokens: string[], term: string) =>
-  tokens.some((token) => token === term || (allowsPrefix(term) && token.startsWith(term)));
-
 const brief = (entry: Entry) => ({
   path: pathOf(entry),
   abstract: abstractOf(entry),
@@ -388,20 +362,18 @@ const brief = (entry: Entry) => ({
 });
 
 export function find(tree: Tree, query: string, within?: Area) {
-  const terms = [...new Set(words(query))];
+  const terms = [...new Set(words(query))]
+    .map((term) => (allowsPrefix(term) ? '+' : '=') + term)
+    .join('\n');
   return tree.entries
     .filter((entry) => !within || entry.area === within)
     .map((entry) => {
-      const name = words(entry.slug);
-      const brief = words(abstractOf(entry));
-      const body = words(entry.text);
-      const score = terms.reduce(
-        (sum, term) =>
-          sum +
-          (matches(name, term) ? 3 : 0) +
-          (matches(brief, term) ? 2 : 0) +
-          (matches(body, term) ? 1 : 0),
-        0,
+      const score = blood.number(
+        'memory_rank',
+        terms,
+        words(entry.slug).join('\n'),
+        words(abstractOf(entry)).join('\n'),
+        words(entry.text).join('\n'),
       );
       return { entry, score };
     })

@@ -1,19 +1,10 @@
-﻿namespace nod
-
-priv fn action_write_text(value: str, mut out: [u8]) -> i32 {
-    if value.len() > out.len() { return -value.len().to_i32() }
-    std.slice.copy_from(mut out, std.bytes.of_str(value)).to_i32()
-}
-
-priv fn lower(value: str) -> str {
-    std.text.ascii_lower_str(value)
-}
+namespace nod
 
 priv fn title_case(value: str) -> str {
-    if value.is_empty() { return "" }
-    let result = ""
-    result.push_char(std.text.upper_char(std.text.decode_char(value, 0).c))
-    if value.len() > 1 { result.push(value[1..value.len()].clone()) }
+    if value.is_empty() { return "Run an action" }
+    let end = std.text.decode_char(value, 0).len
+    let result = std.text.upper(value[0..end])
+    result.push(value[end..value.len()])
     result
 }
 
@@ -31,37 +22,34 @@ priv fn action_app(value: str) -> str {
         "CHROME" => "Your Chrome",
         _ => {
             if value.is_empty() { "" } else {
-                let result = ""
-                result.push_char(std.text.decode_char(value, 0).c)
-                if value.len() > 1 { result.push(lower(value[1..value.len()].clone())) }
+                let end = std.text.decode_char(value, 0).len
+                let result = value[0..end].clone()
+                result.push(std.text.lower(value[end..value.len()]))
                 result
             }
         }
     }
 }
 
-priv fn action_title_text(action: str) -> str {
-    if action == "NOD_read_source" { return "\nRead source observations" }
-    if action == "CONNECTED_HTTP" { return "\nCall a connected API" }
-    if action == "CONNECTED_MCP_CALL" { return "\nRun a tool on a connected app" }
-    if action == "CONNECTED_CLI" { return "\nRun a connected command line tool" }
-    if action.starts_with("LOCAL_FILES_") {
-        let label = lower(action[12..action.len()].clone().replace("_", " "))
-        return "Local files\n$label"
+priv fn action_title_text(action: str) -> Vec<str> {
+    let special = match action {
+        "NOD_read_source" => "Read source observations",
+        "CONNECTED_HTTP" => "Call a connected API",
+        "CONNECTED_MCP_CALL" => "Run a tool on a connected app",
+        "CONNECTED_CLI" => "Run a connected command line tool",
+        _ => ""
     }
-    let parts = action.split("_")
-    let app = parts[0]
-    let label = ""
-    for i in 1..parts.len() {
-        if i > 1 { label.push(" ") }
-        label.push(lower(parts[i]))
-    }
-    "${action_app(app)}\n$label"
+    if !special.is_empty() { return ["", special] }
+    let local = action.starts_with("LOCAL_FILES_")
+    let end = if local { 11 } else { action.find("_") ?? action.len() }
+    let app = if local { "Local files" } else { action_app(action[0..end]) }
+    let label = if end == action.len() { "" } else { std.text.lower(action[end + 1..action.len()].clone().replace("_", " ")) }
+    [app, label]
 }
 
 @export("action_title")
 pub fn action_title(action_input: [u8], mut out: [u8]) -> i32 {
-    action_write_text(action_title_text(std.text.from_utf8_lossy(action_input)), mut out)
+    write_text(std.json.encode(action_title_text(std.text.from_utf8_lossy(action_input))), mut out)
 }
 
 priv fn nod_title(action: str) -> str {
@@ -104,104 +92,59 @@ priv fn mcp_label(action: str) -> str {
     normalized
 }
 
-priv fn approval_title_text(action: str) -> str {
-    let result = ""
-    if action == "GMAIL_DELETE_MESSAGE" {
-        result.push("Delete an email permanently\nGmail\ngmail")
-    } else if action == "GMAIL_DELETE_DRAFT" {
-        result.push("Delete an unsent draft permanently\nGmail\ngmail")
-    } else {
-        let nod = nod_title(action)
-        if !nod.is_empty() {
-            result.push(nod)
-            result.push("\n\n")
-        } else {
-            let mcp = action.starts_with("mcp__")
-            let pair = if mcp {
-                let p = "\n"
-                p.push(mcp_label(action))
-                p
-            } else { action_title_text(action) }
-            let split = pair.split("\n")
-            let app = if mcp { "" } else { split[0].clone() }
-            let label = if mcp { mcp_label(action) } else { split[1].clone() }
-            let title = if label.is_empty() { "Run an action" } else { title_case(label) }
-            result.push(title)
-            result.push("\n")
-            if mcp || action.starts_with("CONNECTED_") {
-                result.push("\n")
-            } else {
-                result.push(app)
-                result.push("\n")
-                result.push(lower(action.split("_")[0]))
-            }
-        }
+priv fn approval_title_text(action: str) -> Vec<str> {
+    if action == "GMAIL_DELETE_MESSAGE" || action == "GMAIL_DELETE_DRAFT" {
+        let title = if action == "GMAIL_DELETE_MESSAGE" { "Delete an email permanently" } else { "Delete an unsent draft permanently" }
+        return [title, "Gmail", "gmail"]
     }
-    result
+    if action.starts_with("NOD_") { return [nod_title(action), "", ""] }
+    if action.starts_with("mcp__") { return [title_case(mcp_label(action)), "", ""] }
+    let pair = action_title_text(action)
+    let title = title_case(pair[1])
+    if action.starts_with("CONNECTED_") { return [title, "", ""] }
+    [title, pair[0].clone(), std.text.lower(action.split("_")[0])]
 }
 
 @export("approval_title")
 pub fn approval_title(action_input: [u8], mut out: [u8]) -> i32 {
-    action_write_text(approval_title_text(std.text.from_utf8_lossy(action_input)), mut out)
-}
-
-priv fn shorten_text(value: str, limit: u64) -> str {
-    if value.len() <= limit { return value.clone() }
-    let cut: u64 = 0
-    let at: u64 = 0
-    for _ in 0..limit {
-        if at == value.len() { break }
-        cut = at
-        at = std.text.next_grapheme(value, at)
-    }
-    let result = value[0..cut].trim_end()
-    result.push("…")
-    result
-}
-
-@export("action_quote")
-pub fn action_quote(input: [u8], mut out: [u8]) -> i32 {
-    let text = shorten_text(std.text.from_utf8_lossy(input), 80)
-    action_write_text("“$text”", mut out)
+    write_text(std.json.encode(approval_title_text(std.text.from_utf8_lossy(action_input))), mut out)
 }
 
 @export("action_dollars_or_none")
-pub fn action_dollars_or_none(value_input: [u8], label_input: [u8], mut out: [u8]) -> i32 {
+pub fn action_dollars_or_none(value_input: [u8], label_input: [u8], missing: i32, mut out: [u8]) -> i32 {
     let value = std.text.from_utf8_lossy(value_input)
     let label = std.text.from_utf8_lossy(label_input)
-    action_write_text(if value == "null" { "no $label" } else { "$label $$value" }, mut out)
+    write_text(if missing != 0 { "no $label" } else { "$label $$$value" }, mut out)
 }
 
 @export("action_listed")
 pub fn action_listed(input: [u8], mut out: [u8]) -> i32 {
+    let values = std.json.decode<Vec<str>>(std.text.from_utf8_lossy(input)) catch {
+        std.json.Bad { .. } => return 0
+    }
     let kept = ""
-    let count: u64 = 0
     let length: u64 = 0
-    for value in std.text.lines(std.text.from_utf8_lossy(input)) {
-        if value.is_empty() { continue }
-        if count > 0 && length + value.len() > 500 { break }
-        if count > 0 { kept.push(", ") }
+    for i in 0..values.len() {
+        let value = values[i]
+        for c in value.chars() {
+            length += if c > 65535 { 2 } else { 1 }
+        }
+        if i > 0 && length > 500 {
+            kept.push(" and ")
+            std.text.push_u64(mut kept, values.len() - i)
+            kept.push(" more")
+            break
+        }
+        if i > 0 { kept.push(", ") }
         kept.push(value)
-        length += value.len() + 2
-        count += 1
+        length += 2
     }
-    let total = std.text.lines(std.text.from_utf8_lossy(input)).len()
-    if total > count {
-        kept.push(" and ")
-        std.text.push_u64(mut kept, total - count)
-        kept.push(" more")
-    }
-    action_write_text(kept, mut out)
+    write_text(kept, mut out)
 }
 
-test "action title and approval title match synthetic mappings" {
-    assert action_title_text("GMAIL_SEND_MESSAGE") == "Gmail\nsend message"
-    assert action_title_text("LOCAL_FILES_READ") == "Local files\nread"
-    assert action_title_text("NOD_read_source") == "\nRead source observations"
-    assert approval_title_text("mcp__synthetic__create_page") == "Create page\n\n"
+test "approval labels preserve action identities" {
+    assert action_title_text("GMAIL_SEND_MESSAGE")[1] == "send message"
+    assert action_title_text("LOCAL_FILES_READ")[1] == "read"
+    assert approval_title_text("GMAIL_DELETE_MESSAGE")[2] == "gmail"
+    assert approval_title_text("mcp__synthetic__create_page")[0] == "Create page"
 }
-
-
-
-
-

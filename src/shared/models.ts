@@ -79,56 +79,15 @@ export const openAIRegions = {
 export type OpenAIRegion = keyof typeof openAIRegions;
 
 export function lightestEffort(efforts: ModelEffort[]) {
-  return efforts.find((level) => ['off', 'minimal', 'low', 'medium'].includes(level)) ?? efforts[0];
+  return efforts[blood.number('nod_model_lightest_effort', efforts.join('\n'))]!;
 }
 
 export function checkEffort(efforts: ModelEffort[]) {
-  return efforts.includes('medium') ? 'medium' : efforts[0];
+  return efforts[blood.number('nod_model_check_effort', efforts.join('\n'))]!;
 }
 
 export function lighterEffort(efforts: ModelEffort[], current: ModelEffort): ModelEffort {
-  const rank = (level: ModelEffort) =>
-    ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].indexOf(level);
-  const chosen = rank(current);
-  const target =
-    efforts.find((level) => level === 'low') ??
-    efforts.find((level) => level === 'medium') ??
-    efforts.find((level) => level === 'minimal');
-  if (target && (chosen < 0 || rank(target) < chosen)) return target;
-  return efforts.includes(current) ? current : efforts[0];
-}
-
-function bloodEffortIndex(name: string, efforts: ModelEffort[], current?: ModelEffort) {
-  try {
-    const index = blood.number(name, efforts.join('\n'), ...(current ? [current] : []));
-    return index >= 0 && index < efforts.length ? efforts[index]! : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function bloodLightestEffort(efforts: ModelEffort[]) {
-  return bloodEffortIndex('nod_model_lightest_effort', efforts) ?? lightestEffort(efforts);
-}
-
-export function bloodCheckEffort(efforts: ModelEffort[]) {
-  return bloodEffortIndex('nod_model_check_effort', efforts) ?? checkEffort(efforts);
-}
-
-export function bloodLighterEffort(efforts: ModelEffort[], current: ModelEffort) {
-  return (
-    bloodEffortIndex('nod_model_lighter_effort', efforts, current) ??
-    lighterEffort(efforts, current)
-  );
-}
-
-export function bloodSupportsLongCacheWrites(api: unknown) {
-  if (typeof api !== 'string') return supportsLongCacheWrites(api);
-  try {
-    return blood.number('nod_model_supports_long_cache_writes', api) === 1;
-  } catch {
-    return supportsLongCacheWrites(api);
-  }
+  return efforts[blood.number('nod_model_lighter_effort', efforts.join('\n'), current)]!;
 }
 
 export interface ModelChoice {
@@ -235,7 +194,7 @@ export function boundedPrice(cost: ModelChoice['pricing'], confirmedFree = false
 }
 
 export function supportsLongCacheWrites(api: unknown) {
-  return api === 'anthropic-messages' || api === 'bedrock-converse-stream';
+  return typeof api === 'string' && blood.number('nod_model_supports_long_cache_writes', api) === 1;
 }
 
 export function modelPricingSignature(

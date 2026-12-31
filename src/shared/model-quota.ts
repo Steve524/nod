@@ -27,28 +27,7 @@ const billingUrls: Record<string, string> = {
 };
 
 function formatRetryDelay(retryAfterMs?: number) {
-  const seconds = (retryAfterMs ?? 0) / 1000;
-  if (!seconds) return '';
-  const amount =
-    seconds < 60
-      ? Math.ceil(seconds)
-      : seconds < 3600
-        ? Math.ceil(seconds / 60)
-        : seconds < 172800
-          ? Math.ceil(seconds / 3600)
-          : Math.ceil(seconds / 86400);
-  const unit =
-    seconds < 60 ? 'second' : seconds < 3600 ? 'minute' : seconds < 172800 ? 'hour' : 'day';
-  return `about ${amount} ${unit}${amount === 1 ? '' : 's'}`;
-}
-
-export function bloodFormatRetryDelay(retryAfterMs?: number) {
-  if (retryAfterMs === undefined) return '';
-  try {
-    return blood.text('nod_model_format_retry_delay', retryAfterMs);
-  } catch {
-    return formatRetryDelay(retryAfterMs);
-  }
+  return retryAfterMs ? blood.text('nod_model_format_retry_delay', retryAfterMs) : '';
 }
 
 export function modelFailureAdvice(text: string) {

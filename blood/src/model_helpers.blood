@@ -43,16 +43,18 @@ pub fn lighter_effort(input: [u8], current: [u8]) -> i32 {
     let efforts = std.text.from_utf8_lossy(input).split("\n")
     let current_level = std.text.from_utf8_lossy(current)
     let chosen = effort_rank(current_level)
-    let target: str = ""
-    let target_index: i32 = -1
-    for index in 0..efforts.len() {
-        let level = efforts[index]
-        if target_index < 0 && (level == "low" || level == "medium" || level == "minimal") {
-            target = level.clone()
-            target_index = index.to_i32()
+    for target in ["low", "medium", "minimal"] {
+        for index in 0..efforts.len() {
+            if efforts[index] == target {
+                if chosen < 0 || effort_rank(target) < chosen { return index.to_i32() }
+                return current_index(efforts, current_level)
+            }
         }
     }
-    if target_index >= 0 && (chosen < 0 || effort_rank(target) < chosen) { return target_index }
+    current_index(efforts, current_level)
+}
+
+priv fn current_index(efforts: [str], current_level: str) -> i32 {
     for index in 0..efforts.len() {
         let level = efforts[index]
         if level == current_level { return index.to_i32() }
@@ -67,11 +69,6 @@ pub fn supports_long_cache_writes(api: [u8]) -> i32 {
     if value == "anthropic-messages" || value == "bedrock-converse-stream" { 1 } else { 0 }
 }
 
-priv fn write_model_text(value: str, mut out: [u8]) -> i32 {
-    if value.len() > out.len() { return -value.len().to_i32() }
-    std.slice.copy_from(mut out, std.bytes.of_str(value)).to_i32()
-}
-
 @export("nod_model_format_retry_delay")
 pub fn format_retry_delay(retry_after_ms: i32, mut out: [u8]) -> i32 {
     let seconds = retry_after_ms.to_f64() / 1000.0
@@ -83,14 +80,14 @@ pub fn format_retry_delay(retry_after_ms: i32, mut out: [u8]) -> i32 {
         "minute"
     } else if seconds < 172800.0 { "hour" } else { "day" }
     let suffix = if amount == 1.0 { "" } else { "s" }
-    write_model_text("about ${amount.to_i32()} $unit$suffix", mut out)
+    write_text("about ${amount.to_i32()} $unit$suffix", mut out)
 }
 
 test "effort choices preserve the TypeScript ranking" {
     let choices = std.bytes.of_str("high\nmedium\nlow")
     assert lightest_effort(choices) == 1
     assert check_effort(choices) == 1
-    assert lighter_effort(choices, std.bytes.of_str("high")) == 1
+    assert lighter_effort(choices, std.bytes.of_str("high")) == 2
     assert lighter_effort(choices, std.bytes.of_str("low")) == 2
     assert lighter_effort(std.bytes.of_str("high\nmax"), std.bytes.of_str("medium")) == 0
 }
