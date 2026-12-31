@@ -88,14 +88,7 @@ function kindFromType(type: string): AttachmentKind | null {
 }
 
 export function attachmentKind(mimeType: string, name = ''): AttachmentKind | null {
-  const type = mimeType.split(';', 1)[0].trim().toLowerCase();
-  if (/\.n8n\.json$/i.test(name)) return 'n8n-workflow';
-  const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '';
-  const declaredKind = kindFromType(type);
-  const extensionKind = Object.hasOwn(extensionKinds, extension) ? extensionKinds[extension] : null;
-  return declaredKind === 'audio' && extensionKind === 'video'
-    ? declaredKind
-    : (extensionKind ?? declaredKind);
+  return bloodAttachmentKind(mimeType, name) as AttachmentKind | null;
 }
 
 export const artifactTypes = ['docs', 'slides', 'data', 'images', 'files'] as const;
@@ -113,3 +106,4 @@ export function artifactType(mimeType: string, name = ''): ArtifactType | null {
   if (kind && ['html', 'pdf', 'markdown', 'document', 'text'].includes(kind)) return 'docs';
   return 'files';
 }
+import { bloodAttachmentKind } from './validator-blood.ts';
