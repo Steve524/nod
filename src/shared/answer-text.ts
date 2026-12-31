@@ -1,14 +1,17 @@
 import type { AnswerChoice, AnswerChoices } from './answer-choices';
+import { blood } from './blood.ts';
+
+function formatChoices(options: AnswerChoice[], numbered: boolean) {
+  const rows = options.map(({ label, description }) => {
+    const name = label.trim();
+    const detail = description?.trim() ?? '';
+    return [name, name.toLowerCase() === detail.toLowerCase() ? '' : detail];
+  });
+  return blood.text('text_choices', JSON.stringify(rows), Number(numbered));
+}
 
 export function choiceAnswerText(options: AnswerChoice[]) {
-  return options
-    .map(({ label, description }) => {
-      const detail = description?.trim();
-      return detail && detail.toLowerCase() !== label.trim().toLowerCase()
-        ? `${label.trim()}: ${detail}`
-        : label.trim();
-    })
-    .join('\n');
+  return formatChoices(options, false);
 }
 
 export function writtenAnswer(options: AnswerChoice[], text: string) {
@@ -17,26 +20,13 @@ export function writtenAnswer(options: AnswerChoice[], text: string) {
 }
 
 export function questionWithChoices(question: string, choices: AnswerChoices) {
-  return [
-    question,
-    choices.options
-      .map((option, index) => `${index + 1}. ${choiceAnswerText([option])}`)
-      .join('\n'),
-  ].join('\n\n');
+  return `${question}\n\n${formatChoices(choices.options, true)}`;
 }
 
 export function splitQuestion(text: string) {
   const whole = text.trim();
-  const question = whole
-    .split(/\n[ \t]*\n/)
-    .at(-1)!
-    .trim();
-  const lead = whole.slice(0, whole.length - question.length).trimEnd();
-  return lead &&
-    !question.includes('\n') &&
-    /[?？؟][*_"'”’)\]]*$/.test(question) &&
-    !/^(```|~~~|[-*+] |\d+[.)] |[|>#])/.test(question) &&
-    (lead.match(/^[ \t]*(```|~~~)/gm)?.length ?? 0) % 2 === 0
-    ? { lead, question }
+  const question = blood.text('text_question', whole);
+  return question
+    ? { lead: whole.slice(0, -question.length).trimEnd(), question }
     : { lead: '', question: whole };
 }

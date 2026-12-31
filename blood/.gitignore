@@ -1,0 +1,9 @@
+.blood/
+nod.wasm
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj

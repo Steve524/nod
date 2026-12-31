@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { appPagePath, appPageUrl } from './app-links.ts';
+import { blood } from './blood.ts';
 import { previewableUrl, publicActionUrl } from './link-preview.ts';
 
 const text = (length: number) =>
@@ -325,59 +326,50 @@ const itemsPresentation = itemsInput.extend({
 
 export const mapTileSize = 256;
 
-const wrap = (value: number, size: number) => ((value % size) + size) % size;
+type MapLocation = { latitude: number; longitude: number };
 
-export function mapPoint(
-  location: { latitude: number; longitude: number },
-  zoom: number,
-  frameX?: number,
-) {
-  const size = mapTileSize * 2 ** zoom;
-  const sin = Math.sin((Math.max(-85, Math.min(85, location.latitude)) * Math.PI) / 180);
-  const x = ((location.longitude + 180) / 360) * size;
+function latitudeLogRatio(latitude: number) {
+  const sin = Math.sin((Math.max(-85, Math.min(85, latitude)) * Math.PI) / 180);
+  return Math.log((1 + sin) / (1 - sin));
+}
+
+export function mapPoint(location: MapLocation, zoom: number, frameX?: number) {
+  const point = blood.bytes(
+    'nod_map_point',
+    latitudeLogRatio(location.latitude),
+    location.longitude,
+    mapTileSize * 2 ** zoom,
+    frameX === undefined ? NaN : frameX * mapTileSize,
+  );
+  const view = new DataView(point.buffer, point.byteOffset, point.byteLength);
+  return { x: view.getFloat64(0, true), y: view.getFloat64(8, true) };
+}
+
+export function mapFrame(locations: MapLocation[], columns = 4, rows = 2) {
+  if (!locations.length) return null;
+  const data = new DataView(new ArrayBuffer(locations.length * 16));
+  locations.forEach(({ latitude, longitude }, index) => {
+    data.setFloat64(index * 16, latitudeLogRatio(latitude), true);
+    data.setFloat64(index * 16 + 8, longitude, true);
+  });
+  const frame = blood.bytes(
+    'nod_map_frame',
+    new Uint8Array(data.buffer),
+    columns,
+    rows,
+    mapTileSize,
+  );
+  if (!frame.length) return null;
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   return {
-    x: frameX === undefined ? x : frameX * mapTileSize + wrap(x - frameX * mapTileSize, size),
-    y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size,
+    zoom: view.getFloat64(0, true),
+    x: view.getFloat64(8, true),
+    y: view.getFloat64(16, true),
+    columns,
+    rows,
   };
 }
 
-export function mapFrame(
-  locations: Array<{ latitude: number; longitude: number }>,
-  columns = 4,
-  rows = 2,
-) {
-  if (!locations.length) return null;
-  const pad = 36;
-  const longitudes = locations
-    .map((location) => wrap(location.longitude, 360))
-    .sort((a, b) => a - b);
-  const gaps = longitudes.map(
-    (value, index) => (longitudes[index + 1] ?? longitudes[0]! + 360) - value,
-  );
-  const west = longitudes[(gaps.indexOf(Math.max(...gaps)) + 1) % longitudes.length]!;
-  const unwrapped = locations.map((location) => ({
-    latitude: location.latitude,
-    longitude: west + wrap(location.longitude - west, 360),
-  }));
-  for (let zoom = 16; zoom >= 2; zoom--) {
-    const points = unwrapped.map((location) => mapPoint(location, zoom));
-    const xs = points.map((point) => point.x);
-    const ys = points.map((point) => point.y);
-    const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const x = Math.round(centerX / mapTileSize - columns / 2);
-    const y = Math.max(0, Math.min(2 ** zoom - rows, Math.round(centerY / mapTileSize - rows / 2)));
-    const fits = points.every(
-      (point) =>
-        point.x >= x * mapTileSize + pad &&
-        point.x <= (x + columns) * mapTileSize - pad &&
-        point.y >= y * mapTileSize + pad &&
-        point.y <= (y + rows) * mapTileSize - pad,
-    );
-    if (fits) return { zoom, x: wrap(x, 2 ** zoom), y, columns, rows };
-  }
-  return null;
-}
 const schedulePresentation = z.strictObject({
   ...common,
   type: z.literal('schedule'),
@@ -1119,22 +1111,12 @@ type FlightJourney = Extract<
 >['options'][number]['journeys'][number];
 
 export function flightJourneySummary(journey: FlightJourney) {
-  const connections = journey.segments.length - 1;
-  const technicalStops = journey.segments.reduce(
-    (total, segment) => total + (segment.technicalStops?.length ?? 0),
-    0,
+  const unknown = 255;
+  const stops = Uint8Array.from(
+    journey.segments,
+    (segment) => segment.technicalStops?.length ?? unknown,
   );
-  const complete = journey.segments.every((segment) => segment.technicalStops !== undefined);
-  if (!connections && !technicalStops && complete) return 'Nonstop';
-  return [
-    connections ? `${connections} connection${connections === 1 ? '' : 's'}` : 'No connections',
-    technicalStops
-      ? `${technicalStops} ${complete ? '' : 'reported '}technical stop${technicalStops === 1 ? '' : 's'}`
-      : undefined,
-    !complete ? 'Technical stop details not provided' : undefined,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  return blood.text('nod_flight_summary', stops);
 }
 
 export function mapLocationUrl(place: { latitude: number; longitude: number }) {

@@ -1,3 +1,5 @@
+import { blood } from './blood.ts';
+
 export const schedulePauseAfterFailures = 10;
 
 export type ScheduleFrequency = 'daily' | 'weekdays' | 'weekends' | 'weekly' | 'monthly' | 'custom';
@@ -11,102 +13,31 @@ export const scheduleWeekDays = [
   'Saturday',
 ];
 
-export function readSchedule(cron: string) {
-  const match = /^(\d{1,2})\s+(\d{1,2})\s+(\*|\d{1,2})\s+\*\s+(\*|1-5|0,6|6,0|6-7|[0-7])$/.exec(
-    cron.trim(),
-  );
-  if (!match || Number(match[1]) > 59 || Number(match[2]) > 23)
-    return { frequency: 'custom' as ScheduleFrequency, time: '09:00', day: '1' };
-  const [, minute, hour, date, weekday] = match;
-  const frequency: ScheduleFrequency =
-    date !== '*'
-      ? weekday === '*' && Number(date) >= 1 && Number(date) <= 31
-        ? 'monthly'
-        : 'custom'
-      : weekday === '*'
-        ? 'daily'
-        : weekday === '1-5'
-          ? 'weekdays'
-          : ['0,6', '6,0', '6-7'].includes(weekday)
-            ? 'weekends'
-            : 'weekly';
-  return {
-    frequency,
-    time: `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`,
-    day:
-      frequency === 'monthly'
-        ? String(Number(date))
-        : frequency === 'weekly'
-          ? String(Number(weekday) % 7)
-          : '1',
+function timing(cron: string) {
+  return JSON.parse(blood.text('nod_timing', cron.trim().replace(/\s+/g, ' '))) as {
+    frequency: ScheduleFrequency;
+    time: string;
+    day: string;
+    label: string;
+    times: string[];
   };
+}
+
+export function readSchedule(cron: string) {
+  const { frequency, time, day } = timing(cron);
+  return { frequency, time, day };
 }
 
 export function scheduleLabel(
   cron: string,
   formatClock: (value: string) => string = (value) => value,
 ) {
-  const value = readSchedule(cron);
-  if (value.frequency !== 'custom') {
-    const frequency =
-      value.frequency === 'daily'
-        ? 'Every day'
-        : value.frequency === 'weekdays'
-          ? 'Every weekday'
-          : value.frequency === 'weekends'
-            ? 'Every Saturday and Sunday'
-            : value.frequency === 'monthly'
-              ? `Day ${value.day} of ${Number(value.day) > 28 ? 'each month that has that day' : 'every month'}`
-              : `Every ${scheduleWeekDays[Number(value.day)]}`;
-    return `${frequency} at ${formatClock(value.time)}`;
-  }
-  const fields = cron.trim().split(/\s+/);
-  if (fields.length !== 5) return 'Custom timing';
-  const [minute, hour, day, month, weekday] = fields;
-  const days = weekdayLabel(weekday);
-  if (
-    day === '*' &&
-    month === '*' &&
-    days &&
-    /^\d{1,2}$/.test(minute) &&
-    Number(minute) < 60 &&
-    /^\d{1,2}(,\d{1,2})+$/.test(hour) &&
-    hour.split(',').every((value) => Number(value) < 24)
-  ) {
-    const times = [...new Set(hour.split(',').map(Number))]
-      .sort((a, b) => a - b)
-      .map((value) => formatClock(`${String(value).padStart(2, '0')}:${minute.padStart(2, '0')}`));
-    return `${days} at ${joinWords(times)}`;
-  }
-  if (day === '*' && month === '*' && weekday === '*') {
-    if (hour === '*') {
-      const interval = minute === '*' ? 1 : Number(/^\*\/(\d{1,2})$/.exec(minute)?.[1]);
-      if (interval > 0 && interval < 60 && 60 % interval === 0)
-        return interval === 1 ? 'Every minute' : `Every ${interval} minutes`;
-      if (/^\d{1,2}$/.test(minute) && Number(minute) < 60)
-        return Number(minute) === 0 ? 'Every hour' : `Every hour at :${minute.padStart(2, '0')}`;
-    }
-    const interval = Number(/^\*\/(\d{1,2})$/.exec(hour)?.[1]);
-    if (minute === '0' && interval > 0 && interval < 24 && 24 % interval === 0)
-      return interval === 1 ? 'Every hour' : `Every ${interval} hours`;
-  }
-  return 'Custom timing';
-}
-
-function joinWords(values: string[]) {
-  return values.length < 2
-    ? (values[0] ?? '')
-    : `${values.slice(0, -1).join(', ')} and ${values.at(-1)}`;
-}
-
-function weekdayLabel(weekday: string) {
-  if (weekday === '*') return 'Every day';
-  if (weekday === '1-5') return 'Every weekday';
-  if (!/^[0-7](,[0-7])*$/.test(weekday)) return undefined;
-  const values = [...new Set(weekday.split(',').map((value) => Number(value) % 7))].sort(
-    (a, b) => ((a + 6) % 7) - ((b + 6) % 7),
+  const { label, times } = timing(cron);
+  if (!times.length) return label;
+  const clocks = times.map((time) => formatClock(time));
+  return (
+    label +
+    ' at ' +
+    (clocks.length === 1 ? clocks[0] : clocks.slice(0, -1).join(', ') + ' and ' + clocks.at(-1))
   );
-  if (values.length === 2 && values.includes(0) && values.includes(6))
-    return 'Every Saturday and Sunday';
-  return `Every ${joinWords(values.map((value) => scheduleWeekDays[value]!))}`;
 }

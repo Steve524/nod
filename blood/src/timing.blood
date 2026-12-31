@@ -1,0 +1,116 @@
+namespace nod
+
+@derive(std.Json)
+priv struct Timing {
+    frequency: str,
+    time: str,
+    day: str,
+    label: str,
+    times: Vec<str>,
+}
+
+priv fn field_number(s: str, limit: u64) -> u64 {
+    if s.len() == 0 || s.len() > 2 { return limit }
+    for i in 0..s.len() {
+        if !std.text.is_ascii_digit(s.byte(i)) { return limit }
+    }
+    std.num.parse_u64(s) ?? limit
+}
+
+priv fn padded(n: u64) -> str {
+    if n < 10 { "0$n" } else { "$n" }
+}
+
+priv fn weekday_list(s: str) -> str {
+    if s == "*" { return "Every day" }
+    if s == "1-5" { return "Every weekday" }
+    let days: Vec<bool> = Vec.filled(7, false)
+    for part in s.split(",") {
+        let day = field_number(part, 8)
+        if part.len() != 1 || day > 7 { return "" }
+        days[day % 7] = true
+    }
+    let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    let labels: Vec<str> = []
+    for i in 1..8 {
+        if days[i % 7] { labels.push(names[i % 7].clone()) }
+    }
+    if labels.is_empty() { return "" }
+    if labels.len() == 1 { return "Every ${labels[0]}" }
+    let last = labels.pop() ?? ""
+    let first = std.text.join(labels, ", ")
+    "Every $first and $last"
+}
+
+priv fn interval(s: str, limit: u64) -> u64 {
+    if !s.starts_with("*/") { return 0 }
+    let n = field_number(s[2..s.len()], limit)
+    if n > 0 && n < limit && limit % n == 0 { n } else { 0 }
+}
+
+priv fn timing(fields: Vec<str>) -> Timing {
+    let result = Timing { frequency: "custom", time: "09:00", day: "1", label: "Custom timing", times: [] }
+    if fields.len() != 5 || fields[3] != "*" { return result }
+    let minute = field_number(fields[0], 60)
+    let hour = field_number(fields[1], 24)
+    let date = fields[2]
+    let weekday = fields[4]
+    let day = field_number(weekday, 8)
+    let single = weekday.len() == 1 && day <= 7
+    let weekends = weekday == "6,0" || weekday == "0,6" || weekday == "6-7"
+    if minute < 60 && hour < 24 && (date == "*" || field_number(date, 100) < 100) &&
+        (single || weekends || weekday == "*" || weekday == "1-5") {
+        result.time = "${padded(hour)}:${padded(minute)}"
+        if date != "*" {
+            let d = field_number(date, 32)
+            if weekday != "*" || d == 0 || d > 31 { return result }
+            result.frequency = "monthly"
+            result.day = "$d"
+            result.label = if d > 28 { "Day $d of each month that has that day" } else { "Day $d of every month" }
+        } else if weekends {
+            result.frequency = "weekends"
+            result.label = "Every Saturday and Sunday"
+        } else {
+            result.frequency = if single { "weekly" } else if weekday == "*" { "daily" } else { "weekdays" }
+            if single { result.day = "${day % 7}" }
+            result.label = weekday_list(weekday)
+        }
+        let time = result.time.clone()
+        result.times.push(move time)
+    } else if date == "*" && minute < 60 && fields[1].contains(",") {
+        let label = weekday_list(weekday)
+        if label.is_empty() { return result }
+        let hours: Vec<bool> = Vec.filled(24, false)
+        for part in fields[1].split(",") {
+            let h = field_number(part, 24)
+            if h >= 24 { return result }
+            hours[h] = true
+        }
+        result.label = label
+        for h in 0..24 {
+            if hours[h] { result.times.push("${padded(h)}:${padded(minute)}") }
+        }
+    } else if date == "*" && weekday == "*" {
+        if fields[1] == "*" {
+            let step = if fields[0] == "*" { 1 } else { interval(fields[0], 60) }
+            if step > 0 {
+                result.label = if step == 1 { "Every minute" } else { "Every $step minutes" }
+            } else if minute < 60 {
+                result.label = if minute == 0 { "Every hour" } else { "Every hour at :${padded(minute)}" }
+            }
+        } else if fields[0] == "0" {
+            let step = interval(fields[1], 24)
+            if step > 0 { result.label = if step == 1 { "Every hour" } else { "Every $step hours" } }
+        }
+    }
+    result
+}
+
+@export("nod_timing")
+pub fn schedule_timing(input: [u8], mut out: [u8]) -> i32 {
+    let fields = std.text.from_utf8_lossy(input).split(" ")
+    let encoded = std.json.encode(timing(fields))
+    if encoded.len() > out.len() { return -encoded.len().to_i32() }
+    std.slice.copy_from(mut out, encoded).to_i32()
+}
+

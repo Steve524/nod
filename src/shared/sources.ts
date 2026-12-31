@@ -1,3 +1,5 @@
+import { blood } from './blood.ts';
+
 export interface AgentStep {
   tool: string;
   args: unknown;
@@ -243,24 +245,20 @@ export function mentions(source: Source, detail: SentDetail): boolean {
   return amongst(detail, source.numbers());
 }
 
+function amountBytes(values: number[]) {
+  const bytes = new DataView(new ArrayBuffer(values.length * 8));
+  values.forEach((value, index) => bytes.setFloat64(index * 8, value, true));
+  return new Uint8Array(bytes.buffer);
+}
+
 function shownArithmetic(detail: SentDetail, known: number[], factors: number[]) {
-  const values = known.slice(0, 12);
-  const sums = [{ total: 0, count: 0 }];
-  for (const value of values)
-    sums.push(...sums.map(({ total, count }) => ({ total: total + value, count: count + 1 })));
-  if (sums.some(({ total, count }) => count > 1 && near(detail, total))) return true;
-  return values.some(
-    (value) =>
-      values.some((other) => other !== value && near(detail, value - other)) ||
-      factors.some((factor) =>
-        [
-          value * factor,
-          value / factor,
-          (value * factor) / 100,
-          value * (1 - factor / 100),
-          value * (1 + factor / 100),
-        ].some((result) => near(detail, result)),
-      ),
+  return (
+    blood.number(
+      'text_arithmetic',
+      amountBytes([detail.value!, detail.tolerance!]),
+      amountBytes(known.slice(0, 12)),
+      amountBytes(factors),
+    ) === 1
   );
 }
 

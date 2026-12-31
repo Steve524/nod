@@ -30,6 +30,23 @@ To run one test file while you work:
 pnpm exec tsx --test tests/approvals.test.ts
 ```
 
+## Change Blood code
+
+Nod runs the same Blood functions in Node.js and the web app through WebAssembly. The compiled module ships in `src/shared/blood.generated.ts`, so running Nod doesn't require the compiler.
+
+To edit the code under `blood/src`, install Blood 0.0.28 and LLVM with Clang and `wasm-ld`. From the repository root, run these checks and rebuild the module.
+
+```sh title="Terminal"
+cd blood
+blood check
+blood test
+blood lint
+cd ..
+pnpm run build:blood
+```
+
+Run the affected application tests after rebuilding. Include the generated file with your source changes. To verify a checkout, rebuild and run `git diff --exit-code -- src/shared/blood.generated.ts`.
+
 ## Available application checks
 
 App connector changes must pass `pnpm check:apps`. The required CI workflow always runs this command. See [Test the app](/contribute/apps/test/) for fixtures and separate provider acceptance.

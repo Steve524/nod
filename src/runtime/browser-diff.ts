@@ -1,5 +1,4 @@
-const diffBudgetRatio = 0.65;
-const maxLcsProduct = 200_000;
+import { blood } from '../shared/blood.ts';
 
 export interface PageSnapshotState {
   url: string;
@@ -17,77 +16,26 @@ function sameDocument(a: string, b: string): boolean {
   }
 }
 
-function lcsDiff(
-  oldMid: string[],
-  newMid: string[],
-): { removed: string[]; added: string[] } | null {
-  const m = oldMid.length;
-  const n = newMid.length;
-  if (m * n > maxLcsProduct) return null;
-
-  const width = n + 1;
-  const dp = new Uint32Array((m + 1) * width);
-  for (let i = m - 1; i >= 0; i--) {
-    const row = i * width;
-    const nextRow = (i + 1) * width;
-    for (let j = n - 1; j >= 0; j--) {
-      if (oldMid[i] === newMid[j]) {
-        dp[row + j] = dp[nextRow + j + 1]! + 1;
-      } else {
-        const down = dp[nextRow + j]!;
-        const right = dp[row + j + 1]!;
-        dp[row + j] = down >= right ? down : right;
-      }
-    }
-  }
-
-  const removed: string[] = [];
-  const added: string[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < m && j < n) {
-    if (oldMid[i] === newMid[j]) {
-      i++;
-      j++;
-    } else if (dp[(i + 1) * width + j]! >= dp[i * width + (j + 1)]!) {
-      removed.push(oldMid[i]!);
-      i++;
-    } else {
-      added.push(newMid[j]!);
-      j++;
-    }
-  }
-  while (i < m) removed.push(oldMid[i++]!);
-  while (j < n) added.push(newMid[j++]!);
-  return { removed, added };
-}
-
 function computeLineDiff(prev: string[], next: string[]): string | null {
-  let prefix = 0;
-  const minLen = Math.min(prev.length, next.length);
-  while (prefix < minLen && prev[prefix] === next[prefix]) prefix++;
-
-  if (prefix === prev.length && prefix === next.length) return '';
-
-  let suffix = 0;
-  while (
-    suffix < minLen - prefix &&
-    prev[prev.length - 1 - suffix] === next[next.length - 1 - suffix]
-  ) {
-    suffix++;
+  const ids = new Map<string, number>();
+  function encode(lines: string[]) {
+    const data = new DataView(new ArrayBuffer(lines.length * 4));
+    lines.forEach((line, index) => {
+      let id = ids.get(line);
+      if (id === undefined) {
+        id = ids.size;
+        ids.set(line, id);
+      }
+      data.setUint32(index * 4, id, true);
+    });
+    return new Uint8Array(data.buffer);
   }
 
-  const oldMid = prev.slice(prefix, prev.length - suffix);
-  const newMid = next.slice(prefix, next.length - suffix);
-
-  const lcs = lcsDiff(oldMid, newMid);
-  if (!lcs) return null;
-
-  const { removed, added } = lcs;
-  if (removed.length === 0 && added.length === 0) return '';
-
-  const diffSize = removed.length + added.length;
-  if (next.length > 0 && diffSize > next.length * diffBudgetRatio) return null;
+  const mask = blood.text('server_line_diff', encode(prev), encode(next));
+  if (!mask) return null;
+  const removed = prev.filter((_, index) => mask[index] === '1');
+  const added = next.filter((_, index) => mask[prev.length + index] === '1');
+  if (!removed.length && !added.length) return '';
 
   const parts: string[] = [];
   if (removed.length > 0) {

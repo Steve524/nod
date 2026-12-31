@@ -1,3 +1,4 @@
+import { blood } from './blood.ts';
 import { z } from 'zod';
 
 export const sharedLocation = z.object({
@@ -10,11 +11,14 @@ export const sharedLocation = z.object({
 export type SharedLocation = z.infer<typeof sharedLocation>;
 
 export function contactCards(text: string) {
-  if (text.includes('\0')) return [];
-  const separator = (line: string, state = { quoted: false }) => {
+  const unfolded = blood.text('provider_vcards', text.replace(/^\uFEFF/, ''));
+  if (!unfolded) return [];
+  const cards = unfolded.split('\0');
+  const separator = (line: string) => {
+    let quoted = false;
     for (let index = 0; index < line.length; index++) {
-      if (line[index] === '"') state.quoted = !state.quoted;
-      else if (line[index] === ':' && !state.quoted) return index;
+      if (line[index] === '"') quoted = !quoted;
+      else if (line[index] === ':' && !quoted) return index;
     }
     return -1;
   };
@@ -25,43 +29,6 @@ export function contactCards(text: string) {
       ?.find((part) => part.slice(0, name.length + 1).toUpperCase() === `${name}=`)
       ?.slice(name.length + 1)
       .replace(/^"|"$/g, '');
-  const cards: string[] = [];
-  let current: string[] | undefined;
-  const logical: string[][] = [];
-  let quotedPrintable = false;
-  let headerComplete = false;
-  const headerState = { quoted: false };
-  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const previous = logical.at(-1);
-    const end = previous?.at(-1);
-    if (previous && quotedPrintable && end?.endsWith('=') && !/^(?:BEGIN|END):VCARD$/i.test(line)) {
-      previous[previous.length - 1] = end.slice(0, -1);
-      previous.push(line.replace(/^[ \t]/, ''));
-    } else if (previous && /^[ \t]/.test(line)) previous.push(line.slice(1));
-    else {
-      logical.push([line]);
-      quotedPrintable = headerComplete = false;
-      headerState.quoted = false;
-    }
-    if (!headerComplete && separator(line, headerState) >= 0) {
-      headerComplete = true;
-      const unfolded = logical.at(-1)!.join('');
-      const header = fieldHeader.exec(unfolded.slice(0, separator(unfolded)))?.[2];
-      quotedPrintable = parameter(header, 'ENCODING')?.toUpperCase() === 'QUOTED-PRINTABLE';
-    }
-  }
-  for (const parts of logical) {
-    const line = parts.join('');
-    if (/^BEGIN:VCARD$/i.test(line)) {
-      if (current) return [];
-      current = [line];
-    } else if (/^END:VCARD$/i.test(line)) {
-      if (!current) return [];
-      cards.push([...current, line].join('\r\n'));
-      current = undefined;
-    } else if (current) current.push(line);
-  }
-  if (current) return [];
   const unescape = (value: string) =>
     value
       .replace(/\\([nN,;\\])/g, (_, escaped: string) => (/n/i.test(escaped) ? '\n' : escaped))
@@ -74,15 +41,11 @@ export function contactCards(text: string) {
       if (!match) return [];
       let value = line.slice(end + 1);
       if (parameter(match[2], 'ENCODING')?.toUpperCase() === 'QUOTED-PRINTABLE') {
-        const bytes: number[] = [];
-        for (const part of value.match(/=[\da-f]{2}|[^=]+|=/gi) ?? []) {
-          if (/^=[\da-f]{2}$/i.test(part)) bytes.push(Number.parseInt(part.slice(1), 16));
-          else for (const byte of new TextEncoder().encode(part)) bytes.push(byte);
-        }
+        const bytes = blood.bytes('provider_quoted_printable', value);
         try {
           value = new TextDecoder(parameter(match[2], 'CHARSET') ?? 'utf-8', {
             fatal: true,
-          }).decode(new Uint8Array(bytes));
+          }).decode(bytes);
         } catch {}
       }
       return [{ key: match[1].toUpperCase(), value }];
