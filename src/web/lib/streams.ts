@@ -24,7 +24,6 @@ export type StreamDelta = {
 
 export type StreamAction =
   | ({ type: 'delta' } & StreamDelta)
-  | { type: 'deltas'; items: StreamDelta[] }
   | {
       type: 'persisted';
       streamIds: string[];
@@ -106,11 +105,6 @@ function applyDelta(state: StreamState, action: StreamDelta): StreamState {
 }
 
 export function streamReducer(state: StreamState, action: StreamAction): StreamState {
-  if (action.type === 'deltas') {
-    let next = state;
-    for (const item of action.items) next = applyDelta(next, item);
-    return next;
-  }
   const threadId = action.threadId ?? state.threadId;
   if (threadId !== state.threadId) {
     if (action.type === 'delta' && state.threadId) return state;

@@ -3070,6 +3070,7 @@ test('a turn posts its opening line and final reply, shows the lines between as 
   const directory = await mkdtemp(join(tmpdir(), 'nod-narration-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   let continued: string[] = [];
+  const live: string[] = [];
   const runtime = createAgentRuntime({
     agent: {
       open: async (input) => ({
@@ -3083,7 +3084,10 @@ test('a turn posts its opening line and final reply, shows the lines between as 
             'Found three synthetic threads.\nAll of them mention pricing.',
           ]) {
             input.onEvent({ type: 'message_start' });
-            if (words) input.onEvent({ type: 'text_delta', text: words });
+            if (words.startsWith('Reading')) {
+              input.onEvent({ type: 'text_delta', text: 'Reading' });
+              input.onEvent({ type: 'text_delta', text: words.slice(7) });
+            } else if (words) input.onEvent({ type: 'text_delta', text: words });
             input.onEvent({ type: 'message_end', status: 'succeeded' });
             if (!words && /steers directly/.test(text))
               await input.tools
@@ -3178,8 +3182,13 @@ test('a turn posts its opening line and final reply, shows the lines between as 
       let steered = false;
       const steeredId = randomUUID();
       continued = [];
+      live.length = 0;
       const result = await runtime.runTurn({
         ...context(directory),
+        channel: 'web',
+        delta: (text) => {
+          if (text) live.push(text);
+        },
         turnId: randomUUID(),
         prompt,
         ...(taskContext ? { taskContext, background: true } : {}),
@@ -3202,6 +3211,10 @@ test('a turn posts its opening line and final reply, shows the lines between as 
       });
       assert.equal(result.status, 'succeeded');
       assert.deepEqual(posted, replies);
+      if (!taskContext) {
+        assert.equal(live[0], 'Reading');
+        assert.equal(live[0] + live[1], 'Reading the synthetic comments.');
+      } else assert.ok(!live.includes('Reading'));
       if (/in chat/.test(prompt))
         assert.deepEqual(postedTargets, [undefined, undefined, undefined]);
       if (taskContext) assert.ok(postedTargets.every((target) => target === undefined));
