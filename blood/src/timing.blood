@@ -113,4 +113,3 @@ pub fn schedule_timing(input: [u8], mut out: [u8]) -> i32 {
     if encoded.len() > out.len() { return -encoded.len().to_i32() }
     std.slice.copy_from(mut out, encoded).to_i32()
 }
-
