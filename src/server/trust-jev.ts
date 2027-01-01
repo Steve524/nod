@@ -1,3 +1,4 @@
+import { blood } from '../shared/blood.ts';
 import { scheduledTexts } from './owner-instructions.ts';
 import { z } from 'zod';
 import type {
@@ -166,22 +167,15 @@ export function jevRequest(input: Input): DecisionRequest {
   };
 }
 
+const trees = Float32Array.from(model.trees.flatMap((tree) => [tree.length, ...tree.flat()]));
+
 export function jevScore(values: number[]) {
   if (
     values.length !== model.features.length ||
     values.some((value) => !Number.isFinite(value) || value < 0 || value > 1)
   )
     throw new Error('The trust features are incomplete.');
-  const features = values.map(Math.fround);
-  let margin = Math.fround(model.base);
-  for (const tree of model.trees) {
-    let node = 0;
-    while (tree[node][0] !== -1) {
-      const [left, right, feature, threshold] = tree[node];
-      node = features[feature] < Math.fround(threshold) ? left : right;
-    }
-    margin = Math.fround(margin + Math.fround(tree[node][3]));
-  }
+  const margin = blood.number('server_trust_margin', Float32Array.from(values), trees, model.base);
   return Math.fround(1 / (1 + Math.exp(-margin)));
 }
 

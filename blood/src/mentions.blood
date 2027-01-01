@@ -149,40 +149,83 @@ priv fn vcard_marker(line: [u8]) -> i32 {
     0
 }
 
-priv fn vcard_encoding(header: [u8]) -> bool {
+priv fn vcard_key(header: [u8]) -> u64 {
     let end = std.bytes.find_byte(header, 0, header.len(), ';')
-    if end == header.len() { return false }
     let dot = std.bytes.find_byte(header, 0, end, '.')
     let key: u64 = 0
     if dot < end {
-        if dot == 0 { return false }
+        if dot == 0 { return header.len() }
         for i in 0..dot {
-            if !std.text.is_ascii_alnum(header[i]) && header[i] != '-' && header[i] != '_' { return false }
+            if !std.text.is_ascii_alnum(header[i]) && header[i] != '-' && header[i] != '_' { return header.len() }
         }
         key = dot + 1
     }
-    if key >= end || !std.text.is_ascii_alpha(header[key]) { return false }
+    if key >= end || !std.text.is_ascii_alpha(header[key]) { return header.len() }
     for i in key..end {
-        if !std.text.is_ascii_alnum(header[i]) && header[i] != '-' { return false }
+        if !std.text.is_ascii_alnum(header[i]) && header[i] != '-' { return header.len() }
     }
     let params = std.text.from_utf8_lossy(header[end..header.len()])
-    if params.contains("\r") || params.contains("\u{2028}") || params.contains("\u{2029}") { return false }
+    if params.contains("\r") || params.contains("\u{2028}") || params.contains("\u{2029}") { return header.len() }
+    key
+}
+
+priv fn vcard_param(header: [u8], name: str, fallback: str) -> str {
+    let end = std.bytes.find_byte(header, 0, header.len(), ';')
+    if end == header.len() { return fallback.clone() }
     let start = end + 1
     let quoted = false
     for i in start..=header.len() {
         if i < header.len() && header[i] == '"' { quoted = !quoted }
         if i == header.len() || (!quoted && header[i] == ';') {
-            if i >= start + 9 && std.bytes.eq_ignore_ascii_case(header, start, start + 9, "ENCODING=") {
-                let value = start + 9
+            if i >= start + name.len() && std.bytes.eq_ignore_ascii_case(header, start, start + name.len(), name) {
+                let value = start + name.len()
                 let limit = i
                 if value < limit && header[value] == '"' { value += 1 }
                 if value < limit && header[limit - 1] == '"' { limit -= 1 }
-                return std.bytes.eq_ignore_ascii_case(header, value, limit, "QUOTED-PRINTABLE")
+                return std.text.from_utf8_lossy(header[value..limit])
             }
             start = i + 1
         }
     }
-    false
+    fallback.clone()
+}
+
+priv fn vcard_encoding(header: [u8]) -> bool {
+    let enc = vcard_param(header, "ENCODING=", "")
+    std.bytes.eq_ignore_ascii_case(enc, 0, enc.len(), "QUOTED-PRINTABLE")
+}
+
+@export("provider_vcard_fields")
+pub fn vcard_fields(card: [u8], mut out: [u8]) -> i32 {
+    let fields = std.bytes.Bytes.new()
+    let pos: u64 = 0
+    while pos < card.len() {
+        let start = pos
+        let end = std.bytes.find_byte(card, pos, card.len(), 10)
+        pos = end + 1
+        if pos <= card.len() && end > start && card[end - 1] == 13 { end -= 1 }
+        let quoted = false
+        for i in start..end {
+            if card[i] == '"' { quoted = !quoted }
+            if quoted || card[i] != ':' { continue }
+            let header = card[start..i]
+            let key = vcard_key(header)
+            if key == header.len() { break }
+            let limit = std.bytes.find_byte(header, key, header.len(), ';')
+            for j in key..limit { fields.push_byte(std.text.ascii_upper(header[j])) }
+            fields.push_byte(0)
+            if vcard_encoding(header) {
+                fields.push_byte('=')
+                fields.push_str(vcard_param(header, "CHARSET=", "utf-8"))
+            }
+            fields.push_byte(0)
+            fields.push_bytes(card[(i + 1)..end])
+            fields.push_byte(0)
+            break
+        }
+    }
+    if fields.len() > out.len() { return -fields.len().to_i32() }
+    std.slice.copy_bytes(mut out, fields.view_of()).to_i32()
 }
 
 @export("provider_vcards")
@@ -218,7 +261,8 @@ pub fn vcards(input: [u8], mut out: [u8]) -> i32 {
                     if input[i] == '"' { quoted = !quoted }
                     if input[i] == ':' && !quoted {
                         complete = true
-                        printable = vcard_encoding(line.view_of()[0..(from + (i - pos))])
+                        let header = line.view_of()[0..(from + (i - pos))]
+                        printable = vcard_key(header) < header.len() && vcard_encoding(header)
                         break
                     }
                 }

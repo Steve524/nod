@@ -14,42 +14,25 @@ export function contactCards(text: string) {
   const unfolded = blood.text('provider_vcards', text.replace(/^\uFEFF/, ''));
   if (!unfolded) return [];
   const cards = unfolded.split('\0');
-  const separator = (line: string) => {
-    let quoted = false;
-    for (let index = 0; index < line.length; index++) {
-      if (line[index] === '"') quoted = !quoted;
-      else if (line[index] === ':' && !quoted) return index;
-    }
-    return -1;
-  };
-  const fieldHeader = /^(?:[\w-]+\.)?([A-Z][A-Z0-9-]*)(;.*)?$/i;
-  const parameter = (header: string | undefined, name: string) =>
-    header
-      ?.match(/(?:[^;"]+|"[^"]*")+/g)
-      ?.find((part) => part.slice(0, name.length + 1).toUpperCase() === `${name}=`)
-      ?.slice(name.length + 1)
-      .replace(/^"|"$/g, '');
   const unescape = (value: string) =>
     value
       .replace(/\\([nN,;\\])/g, (_, escaped: string) => (/n/i.test(escaped) ? '\n' : escaped))
       .trim();
   const parsed = cards.flatMap((vcard) => {
-    const fields = vcard.split(/\r?\n/).flatMap((line) => {
-      const end = separator(line);
-      if (end < 0) return [];
-      const match = fieldHeader.exec(line.slice(0, end));
-      if (!match) return [];
-      let value = line.slice(end + 1);
-      if (parameter(match[2], 'ENCODING')?.toUpperCase() === 'QUOTED-PRINTABLE') {
+    const parts = blood.text('provider_vcard_fields', vcard).split('\0');
+    const fields: { key: string; value: string }[] = [];
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+      const key = parts[i]!;
+      const charset = parts[i + 1]!;
+      let value = parts[i + 2]!;
+      if (charset) {
         const bytes = blood.bytes('provider_quoted_printable', value);
         try {
-          value = new TextDecoder(parameter(match[2], 'CHARSET') ?? 'utf-8', {
-            fatal: true,
-          }).decode(bytes);
+          value = new TextDecoder(charset.slice(1), { fatal: true }).decode(bytes);
         } catch {}
       }
-      return [{ key: match[1].toUpperCase(), value }];
-    });
+      fields.push({ key, value });
+    }
     const first = (key: string) => fields.find((field) => field.key === key)?.value ?? '';
     const components = (value: string) => {
       const parts = [''];

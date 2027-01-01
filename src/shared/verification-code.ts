@@ -28,6 +28,10 @@ export function classifyVerificationReply(text: string): VerificationReply {
 export function securityCodeIn(text: string) {
   if (import.meta.env?.SSR !== false)
     return blood.text('validator_security_code', text.trim().replace(/\s+/g, ' ')) || undefined;
+  return browserSecurityCodeIn(text);
+}
+
+export function browserSecurityCodeIn(text: string) {
   const bare = /^\s*(\d{3,4})\s*[.!]?\s*$/.exec(text)?.[1];
   const labeled = [
     ...text.matchAll(/\b(?:security\s+code|cvv|cvc)(?:\s+is)?(?:\s*[:=]\s*|\s+)(\d{3,4})(?!\d)/gi),

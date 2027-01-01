@@ -1,6 +1,6 @@
 import source from './blood.generated.ts';
 
-type Input = number | string | Uint8Array | Uint16Array;
+type Input = number | string | Uint8Array | Uint16Array | Float32Array;
 type Kernel = Record<string, (...args: number[]) => number> & { memory: WebAssembly.Memory };
 
 const encoder = new TextEncoder();

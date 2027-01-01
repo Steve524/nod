@@ -9,7 +9,7 @@ import { accessCookie, accessKey } from '../src/server/access.ts';
 import { afterCommit } from '../src/server/transaction.ts';
 
 test('a verification code is held back in any wording or language and is the code only by itself', async () => {
-  const { classifyVerificationReply, securityCodeIn } =
+  const { classifyVerificationReply, securityCodeIn, browserSecurityCodeIn } =
     await import('../src/shared/verification-code.ts');
   for (const text of ['1234', '12 34', ' 1234. '])
     assert.deepEqual(classifyVerificationReply(text), { kind: 'code', code: '1234' });
@@ -26,18 +26,20 @@ test('a verification code is held back in any wording or language and is the cod
     assert.deepEqual(classifyVerificationReply(text), { kind: 'invalid' });
   for (const text of ['MP3', 'meeting at 10:30', 'abc123def', 'no numbers here'])
     assert.deepEqual(classifyVerificationReply(text), { kind: 'ordinary' });
-  assert.equal(securityCodeIn('1234'), '1234');
-  for (const text of [
-    'CVV: 123',
-    'CVV is 123',
-    'security  code is 123',
-    'SECURITY\u00a0code=123',
-    ' 123 ! ',
-  ])
-    assert.equal(securityCodeIn(text), '123');
-  assert.equal(securityCodeIn('cvc is: 1234'), '1234');
-  for (const text of ['cvv123', 'xcvv 123', '_cvc: 123', 'cvv 12345', 'cvv 123 and cvc 456'])
-    assert.equal(securityCodeIn(text), undefined);
+  for (const detect of [securityCodeIn, browserSecurityCodeIn]) {
+    assert.equal(detect('1234'), '1234');
+    for (const text of [
+      'CVV: 123',
+      'CVV is 123',
+      'security  code is 123',
+      'SECURITY\u00a0code=123',
+      ' 123 ! ',
+    ])
+      assert.equal(detect(text), '123');
+    assert.equal(detect('cvc is: 1234'), '1234');
+    for (const text of ['cvv123', 'xcvv 123', '_cvc: 123', 'cvv 12345', 'cvv 123 and cvc 456'])
+      assert.equal(detect(text), undefined);
+  }
 });
 
 test(
