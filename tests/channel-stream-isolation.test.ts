@@ -400,6 +400,34 @@ test('a web event stream that dies or goes silent is replaced, and only one is e
   await sessionStore.refresh();
   assert.equal(sessionStore.getSnapshot().session?.user?.id, 'owner');
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const messages: string[] = [];
+  const dispose = subscribeAppEvents('owner', {
+    open() {},
+    error() {},
+    message(event) {
+      messages.push(event.data);
+    },
+  });
+  const old = Source.all.at(-1)!;
+  old.readyState = 1;
+  old.onopen?.();
+  browser.dispatchEvent(new Event('online'));
+  const fresh = Source.all.at(-1)!;
+  assert.notEqual(fresh, old);
+  assert.equal(old.readyState, Source.CLOSED);
+  old.onmessage?.({ data: 'stale' });
+  fresh.readyState = 1;
+  fresh.onopen?.();
+  fresh.onmessage?.({ data: 'current' });
+  assert.deepEqual(messages, ['current']);
+  page.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(Source.all.at(-1), fresh);
+  t.mock.timers.tick(18_000);
+  page.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(fresh.readyState, Source.CLOSED);
+  dispose();
+  browser.dispatchEvent(new Event('online'));
+  assert.equal(Source.all.at(-1)!.readyState, Source.CLOSED);
   const step = fc.oneof(
     fc.constantFrom('open', 'message', 'drop', 'die', 'online', 'visible'),
     fc.integer({ min: 1, max: 60 }),

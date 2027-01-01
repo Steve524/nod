@@ -1,0 +1,254 @@
+namespace nod
+
+priv fn write_text(value: [u8], mut out: [u8]) -> i32 {
+    if value.len() > out.len() { return -value.len().to_i32() }
+    std.slice.copy_from(mut out, value).to_i32()
+}
+
+priv fn js_space(c: std.text.Char) -> bool {
+    c == 65279 || (c != 133 && std.text.is_whitespace(c))
+}
+
+@export("text_collapse")
+pub fn collapse(input: [u8], mut out: [u8]) -> i32 {
+    let s = std.text.from_utf8_lossy(input)
+    let result = ""
+    let pending = false
+    for c in s.chars() {
+        if js_space(c) {
+            pending = !result.is_empty()
+        } else {
+            if pending { result.push(" ") }
+            pending = false
+            std.text.push_char(mut result, c)
+        }
+    }
+    write_text(result, mut out)
+}
+
+@export("text_shorten")
+pub fn shorten(input: [u8], limit: i32, mut out: [u8]) -> i32 {
+    let cut: u64 = 0
+    let at: u64 = 0
+    for _ in 0..limit.to_u64() {
+        if at == input.len() { break }
+        cut = at
+        at = std.text.next_grapheme_bytes(input, at)
+    }
+    if at == input.len() { return write_text(input, mut out) }
+    let prefix = std.text.from_utf8_lossy(input[0..cut])
+    let end = prefix.len()
+    while end > 0 {
+        let prev = std.text.char_start_before(prefix, end)
+        if !js_space(std.text.decode_char(prefix, prev).c) { break }
+        end = prev
+    }
+    let result = prefix[0..end]
+    result.push("…")
+    write_text(result, mut out)
+}
+
+priv fn domain_char(c: u8) -> bool {
+    std.text.is_ascii_alnum(c) || c == '.' || c == '-'
+}
+
+priv fn local_char(c: u8) -> bool {
+    domain_char(c) || c == '_' || c == '%' || c == '+'
+}
+
+priv fn valid_email(s: [u8], at: u64) -> bool {
+    if at == 0 || s[0] == '.' || s[at - 1] == '.' || at + 1 >= s.len() || s[at + 1] == '.' { return false }
+    let dot: u64 = 0
+    for i in 1..s.len() {
+        if s[i] == '.' {
+            if s[i - 1] == '.' { return false }
+            dot = i
+        }
+    }
+    if dot <= at || dot + 3 > s.len() { return false }
+    for i in dot + 1..s.len() {
+        if !std.text.is_ascii_alpha(s[i]) { return false }
+    }
+    true
+}
+
+@export("text_emails")
+pub fn emails(s: [u8], mut out: [u8]) -> i32 {
+    let result = std.bytes.Bytes.new()
+    let at: u64 = 0
+    while at < s.len() {
+        if s[at] != '@' {
+            at += 1
+            continue
+        }
+        let start = at
+        while start > 0 && at - start < 64 && local_char(s[start - 1]) { start -= 1 }
+        let end = at + 1
+        while end < s.len() && end - at <= 253 && domain_char(s[end]) { end += 1 }
+        while end > at + 1 && s[end - 1] == '.' { end -= 1 }
+        if valid_email(s[start..end], at - start) {
+            if !result.is_empty() { result.push_byte('\n') }
+            result.push_bytes(s[start..end])
+        }
+        at = end
+    }
+    write_text(result.view_of(), mut out)
+}
+
+@export("text_paragraph")
+pub fn paragraph(s: [u8]) -> i32 {
+    if s.len() == 0 { return 0 }
+    let unicode = false
+    for i in 0..s.len() {
+        let c = s[i]
+        if c >= 128 {
+            unicode = true
+        } else if i == 0 && !std.text.is_ascii_alpha(c) {
+            return 0
+        } else if c == '.' && i >= 3 && std.text.ascii_lower(s[i - 1]) == 'w' &&
+            std.text.ascii_lower(s[i - 2]) == 'w' && std.text.ascii_lower(s[i - 3]) == 'w' {
+            return 0
+        } else if !std.text.is_ascii_alnum(c) {
+            match c {
+                ' ' | ',' | '.' | '!' | '?' | ';' | ':' | '\'' | '"' | '(' | ')' | '-' => {}
+                _ => return 0
+            }
+        }
+    }
+    if unicode { 2 } else { 1 }
+}
+
+priv fn question_mark(s: str) -> bool {
+    let end = s.len()
+    while end > 0 {
+        let prev = std.text.char_start_before(s, end)
+        match std.text.decode_char(s, prev).c {
+            '?' | '？' | '؟' => return true
+            '*' | '_' | '"' | '\'' | '”' | '’' | ')' | ']' => end = prev
+            _ => return false
+        }
+    }
+    false
+}
+
+priv fn markdown_prefix(s: str) -> bool {
+    if s.starts_with("```") || s.starts_with("~~~") || s.starts_with("- ") ||
+        s.starts_with("* ") || s.starts_with("+ ") { return true }
+    if s.is_empty() || s.byte(0) == '|' || s.byte(0) == '>' || s.byte(0) == '#' { return true }
+    let i: u64 = 0
+    while i < s.len() && std.text.is_ascii_digit(s.byte(i)) { i += 1 }
+    i > 0 && i + 1 < s.len() && (s.byte(i) == '.' || s.byte(i) == ')') && s.byte(i + 1) == ' '
+}
+
+@export("text_question")
+pub fn question(input: [u8], mut out: [u8]) -> i32 {
+    let s = std.text.from_utf8_lossy(input)
+    let start: u64 = 0
+    let line = true
+    let fenced = false
+    let lead_fenced = false
+    let blank = false
+    for (i, c) in s.char_indices() {
+        if c == ' ' || c == '\t' { continue }
+        if c == '\n' && blank {
+            start = i + 1
+            lead_fenced = fenced
+            blank = false
+        } else {
+            blank = c == '\n'
+        }
+        if line && (c == '`' || c == '~') && i + 2 < s.len() &&
+            s.byte(i) == s.byte(i + 1) && s.byte(i) == s.byte(i + 2) {
+            fenced = !fenced
+        }
+        line = c == '\n' || c == '\r' || c == 8232 || c == 8233
+    }
+    if start == 0 || !question_mark(s) { return 0 }
+    while start < s.len() {
+        let d = std.text.decode_char(s, start)
+        if !js_space(d.c) { break }
+        start += d.len
+    }
+    let tail = s[start..s.len()]
+    if lead_fenced || tail.contains("\n") || markdown_prefix(tail) { return 0 }
+    write_text(tail, mut out)
+}
+
+
+priv fn amount_at(values: [u8], i: u64) -> f64 {
+    std.f64.from_bits(std.bytes.load_u64_le(values, i * 8))
+}
+
+priv fn sum_matches(values: [u8], start: u64, count: u64, total: f64, target: f64, tolerance: f64) -> bool {
+    for i in start..values.len() / 8 {
+        let sum = total + amount_at(values, i)
+        if count > 0 && std.f64.abs(target - sum) <= tolerance { return true }
+        if sum_matches(values, i + 1, count + 1, sum, target, tolerance) { return true }
+    }
+    false
+}
+
+@export("text_arithmetic")
+pub fn arithmetic(detail: [u8], known: [u8], factors: [u8]) -> i32 {
+    if detail.len() != 16 { return 0 }
+    let target = amount_at(detail, 0)
+    let tolerance = amount_at(detail, 1)
+    let n = std.num.min(known.len() / 8, 12)
+    if sum_matches(known[0..n * 8], 0, 0, 0.0, target, tolerance) { return 1 }
+    for i in 0..n {
+        let value = amount_at(known, i)
+        for j in 0..n {
+            let other = amount_at(known, j)
+            if other != value && std.f64.abs(target - (value - other)) <= tolerance { return 1 }
+        }
+        for j in 0..factors.len() / 8 {
+            let factor = amount_at(factors, j)
+            if std.f64.abs(target - value * factor) <= tolerance ||
+                std.f64.abs(target - value / factor) <= tolerance ||
+                std.f64.abs(target - value * factor / 100.0) <= tolerance ||
+                std.f64.abs(target - value * (1.0 - factor / 100.0)) <= tolerance ||
+                std.f64.abs(target - value * (1.0 + factor / 100.0)) <= tolerance { return 1 }
+        }
+    }
+    0
+}
+
+@export("text_choices")
+pub fn choices(input: [u8], numbered: i32, mut out: [u8]) -> i32 {
+    let rows = std.json.decode<Vec<Vec<str>>>(std.text.from_utf8_lossy(input)) catch {
+        std.json.Bad { .. } => return 0
+    }
+    let result = ""
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if row.len() != 2 { return 0 }
+        if i > 0 { result.push("\n") }
+        if numbered != 0 {
+            std.text.push_u64(mut result, i + 1)
+            result.push(". ")
+        }
+        result.push(row[0])
+        if !row[1].is_empty() {
+            result.push(": ")
+            result.push(row[1])
+        }
+    }
+    write_text(result, mut out)
+}
+
+test "an outgoing sum needs distinct source entries and respects the comparison limit" {
+    let values = std.bytes.Bytes.new()
+    let detail = std.bytes.Bytes.new()
+    detail.push_u64_le(std.f64.to_bits(10.0))
+    detail.push_u64_le(std.f64.to_bits(0.0051))
+    values.push_u64_le(std.f64.to_bits(5.0))
+    let factors = std.bytes.Bytes.new()
+    assert arithmetic(detail.view_of(), values.view_of(), factors.view_of()) == 0
+    for _ in 0..11 { values.push_u64_le(std.f64.to_bits(100.0)) }
+    values.push_u64_le(std.f64.to_bits(5.0))
+    assert arithmetic(detail.view_of(), values.view_of(), factors.view_of()) == 0
+    values.clear()
+    values.push_u64_le(std.f64.to_bits(4.99))
+    values.push_u64_le(std.f64.to_bits(5.01))
+    assert arithmetic(detail.view_of(), values.view_of(), factors.view_of()) == 1
+}

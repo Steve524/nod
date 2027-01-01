@@ -1,0 +1,517 @@
+namespace nod
+
+@derive(Copy)
+priv struct InvalidAudio {}
+
+priv fn signature(b: [u8], text: str) -> bool {
+    if b.len() < text.len() { return false }
+    for i in 0..text.len() {
+        if b[i] != text.byte(i) { return false }
+    }
+    true
+}
+
+priv fn opus_head(b: [u8]) -> bool {
+    b.len() == 19 && signature(b, "OpusHead") && b[8] == 1 && (b[9] == 1 || b[9] == 2) && b[18] == 0
+}
+
+priv fn opus_ms(b: [u8]) -> f64 fails { InvalidAudio } {
+    if b.len() == 0 { fail InvalidAudio {} }
+    let config = b[0] >> 3
+    let code = b[0] & 3
+    if code == 3 && b.len() < 2 { fail InvalidAudio {} }
+    let count: u8 = if code == 0 { 1 } else if code == 3 { b[1] & 63 } else { 2 }
+    let frame: f64 = if config >= 16 {
+        2.5 * (1 << (config & 3)).to_f64()
+    } else if config >= 12 {
+        10.0 * (1 << (config & 1)).to_f64()
+    } else if config & 3 == 3 { 60.0 } else { 10.0 * (1 << (config & 3)).to_f64() }
+    let duration = count.to_f64() * frame
+    if count == 0 || duration > 120.0 { fail InvalidAudio {} }
+    duration
+}
+
+priv fn bounded_opus(b: [u8]) -> bool fails { InvalidAudio } {
+    let table = ogg_table()
+    let at: u64 = 0
+    let seq: u32 = 0
+    let packet: u64 = 0
+    let size: u64 = 0
+    let prefix: Vec<u8> = []
+    let duration: f64 = 0.0
+    let ended = false
+    while at < b.len() {
+        if ended || at + 27 > b.len() || !signature(b[at..], "OggS") || b[at + 4] != 0 { return false }
+        let flags = b[at + 5]
+        if flags > 7 || (flags & 1 != 0) != (size != 0) || (flags & 2 != 0) != (packet == 0) { return false }
+        if std.bytes.load_u32_le(b, at + 14) != std.bytes.load_u32_le(b, 14) ||
+            std.bytes.load_u32_le(b, at + 18) != seq { return false }
+        seq += 1
+        let granule = std.bytes.load_u64_le(b, at + 6)
+        let start = at
+        at += 27 + b[start + 26].to_u64()
+        if at > b.len() { return false }
+        let lacing = b[start + 27..at]
+        let end = at
+        for length in lacing { end += length.to_u64() }
+        if end > b.len() { return false }
+        let crc: u32 = 0
+        for i in start..end {
+            let byte: u8 = if i >= start + 22 && i < start + 26 { 0 } else { b[i] }
+            crc = (crc << 8) ^ table[((crc >> 24) ^ byte.to_u32()).to_u64()]
+        }
+        if crc != std.bytes.load_u32_le(b, start + 22) { return false }
+        for length in lacing {
+            let stop = at + length.to_u64()
+            while at < stop && prefix.len() < 19 {
+                prefix.push(b[at])
+                at += 1
+            }
+            at = stop
+            size += length.to_u64()
+            if length == 255 { continue }
+            if packet == 0 {
+                if size != 19 || !opus_head(prefix) { return false }
+            } else if packet == 1 {
+                if !signature(prefix, "OpusTags") { return false }
+            } else {
+                duration += opus_ms(prefix)?
+                if duration > 600000.0 { return false }
+            }
+            packet += 1
+            size = 0
+            prefix.clear()
+        }
+        if granule != std.u64.MAX && granule.to_f64() > duration * 48.0 + 65535.0 { return false }
+        ended = flags & 4 != 0
+    }
+    ended && packet > 2 && size == 0 && duration > 0.0
+}
+
+priv fn bounded_wav(b: [u8]) -> bool {
+    if !signature(b[8..], "WAVE") || std.bytes.load_u32_le(b, 4).to_u64() + 8 != b.len() { return false }
+    let rate_bytes: u64 = 0
+    let alignment: u64 = 0
+    let data: u64 = 0
+    let at: u64 = 12
+    while at + 8 <= b.len() {
+        let tag = std.bytes.load_u32_be(b, at)
+        let size = std.bytes.load_u32_le(b, at + 4).to_u64()
+        at += 8
+        if at + size > b.len() { return false }
+        if tag == 0x666d7420 {
+            if rate_bytes != 0 || size < 16 { return false }
+            let format = std.bytes.load_u16_le(b, at).to_u32()
+            let channels = std.bytes.load_u16_le(b, at + 2).to_u64()
+            let rate = std.bytes.load_u32_le(b, at + 4).to_u64()
+            rate_bytes = std.bytes.load_u32_le(b, at + 8).to_u64()
+            alignment = std.bytes.load_u16_le(b, at + 12).to_u64()
+            let bits = std.bytes.load_u16_le(b, at + 14).to_u64()
+            if format == 0xfffe {
+                if size < 40 { return false }
+                let extension = std.bytes.load_u16_le(b, at + 16).to_u64()
+                let precision = std.bytes.load_u16_le(b, at + 18).to_u64()
+                let mask = std.bytes.load_u32_le(b, at + 20)
+                format = std.bytes.load_u32_le(b, at + 24)
+                if extension < 22 || extension > size - 18 || precision == 0 || precision > bits { return false }
+                if format == 3 && precision != bits { return false }
+                if mask > 0x3ffff || (mask != 0 && mask.popcount().to_u64() != channels) { return false }
+                if std.bytes.load_u32_be(b, at + 28) != 0x00001000 ||
+                    std.bytes.load_u32_be(b, at + 32) != 0x800000aa ||
+                    std.bytes.load_u32_be(b, at + 36) != 0x00389b71 { return false }
+            }
+            if channels < 1 || channels > 2 || rate < 8000 || rate > 192000 { return false }
+            if alignment * 8 != channels * bits || rate_bytes != rate * alignment { return false }
+            let pcm = format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)
+            let floating = format == 3 && (bits == 32 || bits == 64)
+            if !pcm && !floating { return false }
+        } else if tag == 0x64617461 {
+            if rate_bytes == 0 || data != 0 || size == 0 || size % alignment != 0 { return false }
+            data = size
+        }
+        at += size + size % 2
+    }
+    at == b.len() && data > 0 && data <= rate_bytes * 600
+}
+
+priv fn bounded_mp3(b: [u8]) -> bool {
+    let at: u64 = 0
+    if signature(b, "ID3") {
+        if b[3] < 2 || b[3] > 4 { return false }
+        for value in b[6..10] {
+            if value >= 128 { return false }
+            at = at * 128 + value.to_u64()
+        }
+        at += if b[3] == 4 && b[5] & 16 != 0 { 20 } else { 10 }
+    }
+    let low: Vec<u64> = [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160,0]
+    let high: Vec<u64> = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320,0]
+    let rates: Vec<u64> = [44100,48000,32000]
+    let seconds: f64 = 0.0
+    let format: u8 = 255
+    while at + 4 <= b.len() {
+        if b.len() - at == 128 && signature(b[at..], "TAG") { return seconds > 0.0 }
+        let version = (b[at + 1] >> 3) & 3
+        let frequency = (b[at + 2] >> 2) & 3
+        let index = (b[at + 2] >> 4).to_u64()
+        let bitrate = if version == 3 { high[index] } else { low[index] }
+        if b[at] != 255 || b[at + 1] & 0xe6 != 0xe2 || version == 1 || frequency == 3 || bitrate == 0 { return false }
+        let next = version * 4 + frequency
+        if format != 255 && format != next { return false }
+        format = next
+        let rate = rates[frequency.to_u64()] / (if version == 3 { 1 } else if version == 2 { 2 } else { 4 })
+        let samples: u64 = if version == 3 { 1152 } else { 576 }
+        at += samples / 8 * bitrate * 1000 / rate + ((b[at + 2] >> 1) & 1).to_u64()
+        seconds += samples.to_f64() / rate.to_f64()
+        if seconds > 600.0 { return false }
+    }
+    seconds > 0.0 && at == b.len()
+}
+
+@derive(Copy)
+priv struct AudioPart {
+    id: u64,
+    start: u64,
+    end: u64,
+    unknown: bool,
+}
+
+priv fn optional_part(parts: [AudioPart], id: u64) -> Option<AudioPart> fails { InvalidAudio } {
+    let result: Option<AudioPart> = .None
+    for part in parts {
+        if part.id != id { continue }
+        if result is .Some(_) { fail InvalidAudio {} }
+        result = .Some(part)
+    }
+    result
+}
+
+priv fn one_part(parts: [AudioPart], id: u64) -> AudioPart fails { InvalidAudio } {
+    let .Some(part) = optional_part(parts, id)? else { fail InvalidAudio {} }
+    part
+}
+
+priv fn fourcc(tag: str) -> u64 {
+    let id: u64 = 0
+    for i in 0..4 { id = id * 256 + tag.byte(i).to_u64() }
+    id
+}
+
+priv fn boxes(b: [u8], from: u64, end: u64) -> Vec<AudioPart> fails { InvalidAudio } {
+    let result: Vec<AudioPart> = []
+    let at = from
+    while at < end {
+        if at + 8 > end || result.len() >= 256 { fail InvalidAudio {} }
+        let size = std.bytes.load_u32_be(b, at).to_u64()
+        let id = std.bytes.load_u32_be(b, at + 4).to_u64()
+        let header: u64 = 8
+        if size == 1 {
+            if at + 16 > end { fail InvalidAudio {} }
+            size = std.bytes.load_u64_be(b, at + 8)
+            header = 16
+        }
+        if size == 0 { size = end - at }
+        if size < header || size > end - at { fail InvalidAudio {} }
+        result.push(AudioPart { id, start: at + header, end: at + size, unknown: false })
+        at += size
+    }
+    result
+}
+
+priv fn child_boxes(b: [u8], parts: [AudioPart], id: u64) -> Vec<AudioPart> fails { InvalidAudio } {
+    let part = one_part(parts, id)?
+    boxes(b, part.start, part.end)?
+}
+
+priv fn media_clock(b: [u8], part: AudioPart) -> u64 fails { InvalidAudio } {
+    let at = part.start
+    if at >= part.end || b[at] > 1 { fail InvalidAudio {} }
+    let wide = b[at] == 1
+    if part.end - at < (if wide { 32 } else { 20 }) { fail InvalidAudio {} }
+    let rate = std.bytes.load_u32_be(b, at + (if wide { 20 } else { 12 })).to_u64()
+    let length = if wide { std.bytes.load_u64_be(b, at + 24) } else { std.bytes.load_u32_be(b, at + 16).to_u64() }
+    if length == 0 || length > rate * 600 { fail InvalidAudio {} }
+    rate
+}
+
+priv fn descriptor(b: [u8], from: u64, end: u64, tag: u8) -> AudioPart fails { InvalidAudio } {
+    if from >= end || b[from] != tag { fail InvalidAudio {} }
+    let size: u64 = 0
+    for i in 1..5 {
+        let at = from + i
+        if at >= end { fail InvalidAudio {} }
+        size = size * 128 + (b[at] & 127).to_u64()
+        if b[at] < 128 {
+            if at + 1 + size > end { fail InvalidAudio {} }
+            return AudioPart { id: tag.to_u64(), start: at + 1, end: at + 1 + size, unknown: false }
+        }
+    }
+    fail InvalidAudio {}
+}
+
+priv fn aac_rate(b: [u8], description: AudioPart) -> u64 fails { InvalidAudio } {
+    if description.end - description.start < 8 || std.bytes.load_u32_be(b, description.start + 4) != 1 { fail InvalidAudio {} }
+    let format = one_part(boxes(b, description.start + 8, description.end)?, fourcc("mp4a"))?
+    if format.end - format.start < 28 || std.bytes.load_u16_be(b, format.start + 8) != 0 { fail InvalidAudio {} }
+    let channels = std.bytes.load_u16_be(b, format.start + 16)
+    if channels != 1 && channels != 2 { fail InvalidAudio {} }
+    let esds = one_part(boxes(b, format.start + 28, format.end)?, fourcc("esds"))?
+    let stream = descriptor(b, esds.start + 4, esds.end, 3)?
+    if stream.end - stream.start < 3 || b[stream.start + 2] != 0 { fail InvalidAudio {} }
+    let config = descriptor(b, stream.start + 3, stream.end, 4)?
+    if config.end - config.start < 13 || b[config.start] != 0x40 { fail InvalidAudio {} }
+    let specific = descriptor(b, config.start + 13, config.end, 5)?
+    if specific.end - specific.start < 2 { fail InvalidAudio {} }
+    let first = b[specific.start]
+    let second = b[specific.start + 1]
+    let index = ((first & 7) * 2 + (second >> 7)).to_u64()
+    let rates: Vec<u64> = [96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350]
+    let layout = (second >> 3) & 15
+    if first >> 3 != 2 || index >= rates.len() || (layout != 1 && layout != 2) { fail InvalidAudio {} }
+    rates[index]
+}
+
+priv fn bounded_m4a(b: [u8]) -> bool fails { InvalidAudio } {
+    let root = boxes(b, 0, b.len())?
+    for part in root { if part.id == fourcc("moof") { return false } }
+    let _ = one_part(root, fourcc("ftyp"))?
+    let data = one_part(root, fourcc("mdat"))?
+    let movie = child_boxes(b, root, fourcc("moov"))?
+    for part in movie { if part.id == fourcc("mvex") || part.id == fourcc("cmov") { return false } }
+    let movie_rate = media_clock(b, one_part(movie, fourcc("mvhd"))?)?
+    let track = child_boxes(b, movie, fourcc("trak"))?
+    if optional_part(track, fourcc("edts"))? is .Some(edits) {
+        let edit = one_part(boxes(b, edits.start, edits.end)?, fourcc("elst"))?
+        if edit.end - edit.start < 8 || b[edit.start] != 0 { return false }
+        let count = std.bytes.load_u32_be(b, edit.start + 4).to_u64()
+        if count > 2 || edit.end - edit.start != 8 + count * 12 { return false }
+        let length: u64 = 0
+        for i in 0..count {
+            let at = edit.start + 8 + i * 12
+            length += std.bytes.load_u32_be(b, at).to_u64()
+            if std.bytes.load_u32_be(b, at + 8) != 0x10000 { return false }
+        }
+        if length > movie_rate * 600 { return false }
+    }
+    let media = child_boxes(b, track, fourcc("mdia"))?
+    let media_rate = media_clock(b, one_part(media, fourcc("mdhd"))?)?
+    let handler = one_part(media, fourcc("hdlr"))?
+    if handler.end - handler.start < 12 || !signature(b[handler.start + 8..handler.end], "soun") { return false }
+    let info = child_boxes(b, media, fourcc("minf"))?
+    let samples = child_boxes(b, info, fourcc("stbl"))?
+    let rate = aac_rate(b, one_part(samples, fourcc("stsd"))?)?
+    let timing = one_part(samples, fourcc("stts"))?
+    if timing.end - timing.start < 8 { return false }
+    let entries = std.bytes.load_u32_be(b, timing.start + 4).to_u64()
+    if timing.end - timing.start != 8 + entries * 8 { return false }
+    let count: u64 = 0
+    let length: u64 = 0
+    for i in 0..entries {
+        let at = timing.start + 8 + i * 8
+        let amount = std.bytes.load_u32_be(b, at).to_u64()
+        let delta = std.bytes.load_u32_be(b, at + 4).to_u64()
+        if amount == 0 || delta == 0 { return false }
+        count += amount
+        if count * 1024 > rate * 600 { return false }
+        length += amount * delta
+        if length > media_rate * 600 { return false }
+    }
+    let sizes = one_part(samples, fourcc("stsz"))?
+    if count == 0 || sizes.end - sizes.start < 12 || std.bytes.load_u32_be(b, sizes.start + 8).to_u64() != count { return false }
+    let fixed = std.bytes.load_u32_be(b, sizes.start + 4).to_u64()
+    if sizes.end - sizes.start != 12 + (if fixed == 0 { count * 4 } else { 0 }) { return false }
+    let total = fixed * count
+    if fixed == 0 {
+        for i in 0..count {
+            let size = std.bytes.load_u32_be(b, sizes.start + 12 + i * 4).to_u64()
+            if size == 0 { return false }
+            total += size
+        }
+    }
+    total <= data.end - data.start
+}
+
+@derive(Copy)
+priv struct Vint {
+    value: u64,
+    end: u64,
+    unknown: bool,
+}
+
+priv fn vint(b: [u8], at: u64, id: bool) -> Vint fails { InvalidAudio } {
+    if at >= b.len() || b[at] == 0 { fail InvalidAudio {} }
+    let marker: u8 = 128
+    let end = at + 1
+    while b[at] & marker == 0 {
+        marker >>= 1
+        end += 1
+    }
+    if end > b.len() || (id && end - at > 4) { fail InvalidAudio {} }
+    let value = (if id { b[at] } else { b[at] & (marker - 1) }).to_u64()
+    let unknown = !id && value == (marker - 1).to_u64()
+    for i in (at + 1)..end {
+        value = value * 256 + b[i].to_u64()
+        unknown = unknown && b[i] == 255
+    }
+    if !unknown && value > 9007199254740991 { fail InvalidAudio {} }
+    Vint { value, end, unknown }
+}
+
+priv fn element(b: [u8], at: u64, limit: u64, mut remaining: u64) -> AudioPart fails { InvalidAudio } {
+    if remaining == 0 { fail InvalidAudio {} }
+    remaining -= 1
+    let id = vint(b, at, true)?
+    let size = vint(b, id.end, false)?
+    let end = if size.unknown { limit } else { size.end + size.value }
+    if size.end > limit || end > limit { fail InvalidAudio {} }
+    AudioPart { id: id.value, start: size.end, end, unknown: size.unknown }
+}
+
+priv fn elements(b: [u8], parent: AudioPart, mut remaining: u64) -> Vec<AudioPart> fails { InvalidAudio } {
+    if parent.unknown { fail InvalidAudio {} }
+    let result: Vec<AudioPart> = []
+    let at = parent.start
+    while at < parent.end {
+        let child = element(b, at, parent.end, mut remaining)?
+        if child.unknown || result.len() >= 128 { fail InvalidAudio {} }
+        result.push(child)
+        at = child.end
+    }
+    result
+}
+
+priv fn webm_uint(b: [u8], part: AudioPart) -> u64 fails { InvalidAudio } {
+    if part.end == part.start || part.end - part.start > 6 { fail InvalidAudio {} }
+    let value: u64 = 0
+    for i in part.start..part.end { value = value * 256 + b[i].to_u64() }
+    value
+}
+
+priv fn webm_float(b: [u8], part: AudioPart) -> f64 fails { InvalidAudio } {
+    if part.end - part.start == 4 { return std.f32.from_bits(std.bytes.load_u32_be(b, part.start)).to_f64() }
+    if part.end - part.start == 8 { return std.f64.from_bits(std.bytes.load_u64_be(b, part.start)) }
+    fail InvalidAudio {}
+}
+
+priv fn webm_scale(b: [u8], info: AudioPart, mut remaining: u64) -> f64 fails { InvalidAudio } {
+    let items = elements(b, info, mut remaining)?
+    let scale: f64 = 1000000.0
+    if optional_part(items, 0x2ad7b1)? is .Some(unit) {
+        scale = webm_uint(b, unit)?.to_f64()
+        if scale == 0.0 || scale > 1000000000.0 { fail InvalidAudio {} }
+    }
+    if optional_part(items, 0x4489)? is .Some(duration) {
+        let ms = webm_float(b, duration)? * scale / 1000000.0
+        if !ms.is_finite() || ms <= 0.0 || ms > 600000.0 { fail InvalidAudio {} }
+    }
+    scale
+}
+
+priv fn webm_track(b: [u8], tracks: AudioPart, mut remaining: u64) -> u64 fails { InvalidAudio } {
+    let track = one_part(elements(b, tracks, mut remaining)?, 0xae)?
+    let items = elements(b, track, mut remaining)?
+    let codec = one_part(items, 0x86)?
+    if webm_uint(b, one_part(items, 0x83)?)? != 2 || codec.end - codec.start != 6 ||
+        !signature(b[codec.start..codec.end], "A_OPUS") { fail InvalidAudio {} }
+    for item in items {
+        if item.id == 0x6d80 || item.id == 0x23314f || item.id == 0x537f { fail InvalidAudio {} }
+        if item.id == 0x23e383 {
+            let duration = webm_uint(b, item)?
+            if duration == 0 || duration > 120000000 { fail InvalidAudio {} }
+        }
+        if (item.id == 0x56aa || item.id == 0x56bb) && webm_uint(b, item)? > 1500000000 { fail InvalidAudio {} }
+    }
+    let number = webm_uint(b, one_part(items, 0xd7)?)?
+    let head = one_part(items, 0x63a2)?
+    if number == 0 || !opus_head(b[head.start..head.end]) { fail InvalidAudio {} }
+    let audio = elements(b, one_part(items, 0xe1)?, mut remaining)?
+    let channels: u64 = 1
+    if optional_part(audio, 0x9f)? is .Some(part) { channels = webm_uint(b, part)? }
+    if channels != b[head.start + 9].to_u64() { fail InvalidAudio {} }
+    for item in audio {
+        if item.id == 0xb5 || item.id == 0x78b5 {
+            let rate = webm_float(b, item)?
+            if !rate.is_finite() || rate < 8000.0 || rate > 192000.0 { fail InvalidAudio {} }
+        }
+    }
+    number
+}
+
+priv fn webm_block(b: [u8], child: AudioPart, scale: f64, mut remaining: u64) -> AudioPart fails { InvalidAudio } {
+    if child.id == 0xa3 { return child }
+    let items = elements(b, child, mut remaining)?
+    for item in items {
+        if item.id == 0x75a2 {
+            if webm_uint(b, item)? > 120000000 { fail InvalidAudio {} }
+        } else if item.id == 0x9b {
+            if webm_uint(b, item)?.to_f64() * scale / 1000000.0 > 120.0 { fail InvalidAudio {} }
+        } else if item.id != 0xa1 { fail InvalidAudio {} }
+    }
+    one_part(items, 0xa1)?
+}
+
+priv fn bounded_webm(b: [u8]) -> bool fails { InvalidAudio } {
+    let remaining: u64 = 300000
+    let header = element(b, 0, b.len(), mut remaining)?
+    if header.id != 0x1a45dfa3 { return false }
+    let doc = one_part(elements(b, header, mut remaining)?, 0x4282)?
+    if doc.end - doc.start != 4 || !signature(b[doc.start..doc.end], "webm") { return false }
+    let segment = element(b, header.end, b.len(), mut remaining)?
+    if segment.id != 0x18538067 || segment.end != b.len() { return false }
+    let scale: f64 = 0.0
+    let track: u64 = 0
+    let packets: u64 = 0
+    let milliseconds: f64 = 0.0
+    let at = segment.start
+    while at < segment.end {
+        let part = element(b, at, segment.end, mut remaining)?
+        if part.unknown && part.id != 0x1f43b675 { return false }
+        at = part.end
+        if part.id == 0x1549a966 {
+            if scale != 0.0 || packets != 0 { return false }
+            scale = webm_scale(b, part, mut remaining)?
+        } else if part.id == 0x1654ae6b {
+            if track != 0 || packets != 0 { return false }
+            track = webm_track(b, part, mut remaining)?
+        } else if part.id == 0x1f43b675 {
+            if scale == 0.0 || track == 0 { return false }
+            let timestamp: f64 = -1.0
+            at = part.start
+            while at < part.end {
+                let child = element(b, at, part.end, mut remaining)?
+                if part.unknown && (child.id == 0x1f43b675 || child.id == 0x1c53bb6b || child.id == 0x1254c367) { break }
+                if child.unknown { return false }
+                if child.id == 0xe7 {
+                    if timestamp >= 0.0 { return false }
+                    timestamp = webm_uint(b, child)?.to_f64()
+                    if timestamp * scale / 1000000.0 > 600000.0 { return false }
+                } else if child.id == 0xa3 || child.id == 0xa0 {
+                    if timestamp < 0.0 { return false }
+                    let block = webm_block(b, child, scale, mut remaining)?
+                    let number = vint(b, block.start, false)?
+                    let start = number.end
+                    if number.unknown || number.value != track || start + 3 >= block.end || b[start + 2] & 6 != 0 { return false }
+                    let delta = std.bytes.load_u16_be(b, start).to_f64()
+                    if delta >= 32768.0 { delta -= 65536.0 }
+                    let time = (timestamp + delta) * scale / 1000000.0
+                    let duration = opus_ms(b[start + 3..block.end])?
+                    milliseconds += duration
+                    packets += 1
+                    if milliseconds > 600000.0 || time < -1500.0 || time + duration > 600000.0 || packets > 240000 { return false }
+                } else if child.id != 0xec && child.id != 0xbf && child.id != 0xa7 && child.id != 0xab { return false }
+                at = child.end
+            }
+        } else if part.id != 0xec && part.id != 0xbf && part.id != 0x114d9b74 && part.id != 0x1c53bb6b && part.id != 0x1254c367 { return false }
+    }
+    packets > 0
+}
+
+@export("provider_bounded_audio")
+pub fn bounded_audio(b: [u8]) -> bool {
+    if b.len() < 12 { return false }
+    if signature(b, "OggS") { return bounded_opus(b) ?? false }
+    if signature(b, "RIFF") { return bounded_wav(b) }
+    if std.bytes.load_u32_be(b, 0) == 0x1a45dfa3 { return bounded_webm(b) ?? false }
+    if signature(b[4..], "ftyp") { return bounded_m4a(b) ?? false }
+    bounded_mp3(b)
+}

@@ -1,0 +1,102 @@
+namespace nod
+
+priv fn matches(tokens: [str], term: str, prefix: bool) -> bool {
+    for token in tokens {
+        if token == term || (prefix && token.starts_with(term)) { return true }
+    }
+    false
+}
+
+@export("memory_path")
+pub fn path(area: [u8], slug: [u8], mut out: [u8]) -> i32 {
+    let result = std.text.from_utf8_lossy(area)
+    result.push("/")
+    result.push(std.text.from_utf8_lossy(slug))
+    write_text(result, mut out)
+}
+
+@export("memory_status")
+pub fn status(origin: [u8], sources: u32, mut out: [u8]) -> i32 {
+    let value = std.text.from_utf8_lossy(origin)
+    let result = if value == "stated" { "stated" } else if value == "email" || sources > 1 { "observed" } else { "tentative" }
+    write_text(result, mut out)
+}
+
+@export("memory_rank")
+pub fn rank(query: [u8], name: [u8], abstract: [u8], body: [u8]) -> i32 {
+    if query.is_empty() { return 0 }
+    let terms = std.text.from_utf8_lossy(query).split("\n")
+    let name_words = std.text.from_utf8_lossy(name).split("\n")
+    let abstract_words = std.text.from_utf8_lossy(abstract).split("\n")
+    let body_words = std.text.from_utf8_lossy(body).split("\n")
+    let score: u64 = 0
+    for marked in terms {
+        if marked.len() < 2 { continue }
+        let prefix = marked.byte(0) == '+'
+        let term = marked[1..marked.len()]
+        if matches(name_words, term, prefix) { score += 3 }
+        if matches(abstract_words, term, prefix) { score += 2 }
+        if matches(body_words, term, prefix) { score += 1 }
+    }
+    score.to_i32()
+}
+
+@export("memory_slug")
+pub fn slug(text: [u8], mut out: [u8]) -> i32 {
+    let result = ""
+    let start: u64 = 0
+    let count: u64 = 0
+    for i in 0..=text.len() {
+        if i < text.len() && std.text.is_ascii_alnum(text[i]) { continue }
+        if i > start && (i - start > 1 || std.text.is_ascii_digit(text[start])) {
+            if count > 0 { result.push("-") }
+            result.push(std.text.from_utf8_lossy(text[start..i]))
+            count += 1
+            if count == 6 || result.len() >= 44 { break }
+        }
+        start = i + 1
+    }
+    if result.is_empty() { return write_text("note", mut out) }
+    let end = std.num.min(result.len(), 44)
+    if result.byte(end - 1) == '-' { end -= 1 }
+    write_text(result[0..end], mut out)
+}
+
+@export("memory_free_slug")
+pub fn free_slug(input: [u8], taken: [u8], mut out: [u8]) -> i32 {
+    let base = std.text.from_utf8_lossy(input)
+    let value = base.clone()
+    let used = Set.new<str>()
+    for item in std.text.from_utf8_lossy(taken).split("\n") { used.insert(item.clone()) }
+    let n: u64 = 2
+    while used.contains(value) {
+        let suffix = "-$n"
+        let limit = 48 - suffix.len()
+        let candidate = base[0..std.num.min(base.len(), limit)]
+        let end = candidate.len()
+        while end > 0 && candidate.byte(end - 1) == '-' { end -= 1 }
+        value.clear()
+        value.push(candidate[0..end])
+        value.push(suffix)
+        n += 1
+    }
+    write_text(value, mut out)
+}
+
+test "memory path and status preserve tree semantics" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = path(std.bytes.of_str("about"), std.bytes.of_str("alice"), mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "about/alice"
+    let length = status(std.bytes.of_str("email"), 0, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "observed"
+    let length = status(std.bytes.of_str("inferred"), 1, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "tentative"
+    let length = status(std.bytes.of_str("inferred"), 0, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "tentative"
+}
+
+test "memory ranking uses name, abstract and body weights" {
+    assert rank(std.bytes.of_str("+ali"), std.bytes.of_str("alice"), std.bytes.of_str("friend"), std.bytes.of_str("hello")) == 3
+    assert rank(std.bytes.of_str("+friend"), std.bytes.of_str("alice"), std.bytes.of_str("friend"), std.bytes.of_str("friend")) == 3
+    assert rank(std.bytes.of_str(""), std.bytes.of_str("xylophone"), std.bytes.of_str("x"), std.bytes.of_str("x")) == 0
+}

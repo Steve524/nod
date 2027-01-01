@@ -1,0 +1,221 @@
+namespace nod
+
+@export("provider_wav")
+pub fn wav(input: [u8], mut out: [u8]) -> i32 {
+    if input.len() < 12 || std.bytes.load_u32_be(input, 0) != 0x52494646 || std.bytes.load_u32_be(input, 8) != 0x57415645 { return 0 }
+    let fmt: u64 = 0
+    let format: u32 = 0
+    let alignment: u64 = 0
+    let byte_rate: u64 = 0
+    let at: u64 = 12
+    while at + 8 <= input.len() {
+        let tag = std.bytes.load_u32_be(input, at)
+        let size = std.bytes.load_u32_le(input, at + 4).to_u64()
+        let start = at + 8
+        let end = start + size + size % 2
+        if end > input.len() { return 0 }
+        if tag == 0x666d7420 {
+            if fmt != 0 || size < 16 { return 0 }
+            fmt = start
+            format = std.bytes.load_u16_le(input, fmt).to_u32()
+            let channels = std.bytes.load_u16_le(input, fmt + 2).to_u64()
+            let rate = std.bytes.load_u32_le(input, fmt + 4).to_u64()
+            byte_rate = std.bytes.load_u32_le(input, fmt + 8).to_u64()
+            alignment = std.bytes.load_u16_le(input, fmt + 12).to_u64()
+            let depth = std.bytes.load_u16_le(input, fmt + 14).to_u64()
+            if format == 0xfffe {
+                if size < 40 { return 0 }
+                let extension = std.bytes.load_u16_le(input, fmt + 16).to_u64()
+                let precision = std.bytes.load_u16_le(input, fmt + 18).to_u64()
+                let mask = std.bytes.load_u32_le(input, fmt + 20)
+                format = std.bytes.load_u32_le(input, fmt + 24)
+                if extension < 22 || extension > size - 18 || precision == 0 || precision > depth { return 0 }
+                if format == 3 && precision != depth { return 0 }
+                if mask > 0x3ffff || (mask != 0 && mask.popcount().to_u64() != channels) { return 0 }
+                if std.bytes.load_u32_be(input, fmt + 28) != 0x00001000 ||
+                    std.bytes.load_u32_be(input, fmt + 32) != 0x800000aa ||
+                    std.bytes.load_u32_be(input, fmt + 36) != 0x00389b71 { return 0 }
+            }
+            if channels < 1 || channels > 8 || rate < 8000 || rate > 192000 { return 0 }
+            if alignment * 8 != channels * depth || byte_rate != rate * alignment { return 0 }
+            let pcm = format == 1 && (depth == 8 || depth == 16 || depth == 24 || depth == 32)
+            let floating = format == 3 && (depth == 32 || depth == 64)
+            if !pcm && !floating { return 0 }
+        } else if tag == 0x64617461 {
+            if fmt == 0 || size == 0 || size % alignment != 0 { return 0 }
+            if size > byte_rate * 300 { return 1 }
+            let length = 36 + (end - at)
+            if length > 0x7fffffff { return 1 }
+            if out.len() < length { return -length.to_i32() }
+            for i in 0..12 { out[i] = input[i] }
+            std.bytes.store_u32_le_slice(mut out, 4, (length - 8).to_u32())
+            std.bytes.store_u32_be_slice(mut out, 12, 0x666d7420)
+            std.bytes.store_u32_le_slice(mut out, 16, 16)
+            std.bytes.store_u16_le_slice(mut out, 20, format.to_u16())
+            for i in 2..16 { out[20 + i] = input[fmt + i] }
+            let _ = std.slice.copy_bytes(mut out[36..length], input[at..end])
+            return length.to_i32()
+        }
+        at = end
+    }
+    0
+}
+
+@export("provider_pcm")
+pub fn pcm(input: [u8], mut out: [u8]) -> i32 {
+    write_pcm(input, 32767.0, mut out)
+}
+
+@export("provider_pcm_wav")
+pub fn pcm_wav(input: [u8], mut out: [u8]) -> i32 {
+    if input.len() % 4 != 0 || input.len() / 2 > 9600000 { return 0 }
+    let size = input.len() / 2
+    let length = size + 44
+    if out.len() < length { return -length.to_i32() }
+    let header = std.bytes.Bytes.new()
+    header.push_str("RIFF")
+    header.push_u32_le((length - 8).to_u32())
+    header.push_str("WAVEfmt ")
+    header.push_u32_le(16)
+    header.push_u16_le(1)
+    header.push_u16_le(1)
+    header.push_u32_le(16000)
+    header.push_u32_le(32000)
+    header.push_u16_le(2)
+    header.push_u16_le(16)
+    header.push_str("data")
+    header.push_u32_le(size.to_u32())
+    let _ = std.slice.copy_bytes(mut out, header.view_of())
+    44 + write_pcm(input, 32768.0, mut out[44..length])
+}
+
+priv fn write_pcm(input: [u8], scale: f64, mut out: [u8]) -> i32 {
+    let size = input.len() / 2
+    if size > 0x7fffffff || input.len() % 4 != 0 { return 0 }
+    if out.len() < size { return -size.to_i32() }
+    for i in 0..(size / 2) {
+        let sample = std.f32.from_bits(std.bytes.load_u32_le(input, i * 4))
+        let value = if sample.is_finite() { std.num.clamp(sample.to_f64(), -1.0, 1.0) } else { 0.0 }
+        let rounded = std.num.min((value * scale + 0.5).floor().to_i32(), 32767)
+        std.bytes.store_u16_le_slice(mut out, i * 2, (rounded & 65535).to_u16())
+    }
+    size.to_i32()
+}
+
+@export("provider_mono")
+pub fn mono(input: [u8], count: i32, rate: f64, limit: i32, mut out: [u8]) -> i32 {
+    if count < 1 || count > 8 || !rate.is_finite() || rate < 8000.0 || rate > 192000.0 { return 0 }
+    let channels = count.to_u64()
+    if input.len() == 0 || input.len() % (channels * 4) != 0 { return 0 }
+    let frames = input.len() / (channels * 4)
+    let size = (frames.to_f64() * 16000.0 / rate + 0.5).floor().to_u64()
+    if limit < 0 || size > limit.to_u64() || size > 4800000 { return 1 }
+    if out.len() < size * 4 { return -(size * 4).to_i32() }
+    for i in 0..size {
+        let position = i.to_f64() * rate / 16000.0
+        let left = std.num.min(position.floor().to_u64(), frames - 1)
+        let right = std.num.min(left + 1, frames - 1)
+        let weight = position - left.to_f64()
+        let sample: f32 = 0.0
+        for channel in 0..channels {
+            let start = channel * frames
+            let a = std.f32.from_bits(std.bytes.load_u32_le(input, (start + left) * 4)).to_f64()
+            let b = std.f32.from_bits(std.bytes.load_u32_le(input, (start + right) * 4)).to_f64()
+            sample = (sample.to_f64() + (a * (1.0 - weight) + b * weight) / channels.to_f64()).to_f32()
+        }
+        if !sample.is_finite() { return 2 }
+        std.bytes.store_u32_le_slice(mut out, i * 4, sample.to_bits())
+    }
+    (size * 4).to_i32()
+}
+
+priv fn ogg_table() -> Vec<u32> {
+    let table: Vec<u32> = []
+    for i in 0..256 {
+        let crc = i.to_u32() << 24
+        for _ in 0..8 {
+            crc = if crc & 0x80000000 != 0 { (crc << 1) ^ 0x04c11db7 } else { crc << 1 }
+        }
+        table.push(crc)
+    }
+    table
+}
+
+priv fn ogg_page(mut stream: std.bytes.Bytes, table: [u32], flags: u8, position: u64, sequence: u32, segments: [u8], payload: [u8]) {
+    let start = stream.len()
+    stream.push_str("OggS")
+    stream.push_byte(0)
+    stream.push_byte(flags)
+    stream.push_u64_le(position)
+    stream.push_u32_le(0x4e4f4401)
+    stream.push_u32_le(sequence)
+    stream.push_u32_le(0)
+    stream.push_byte(segments.len().to_u8())
+    stream.push_bytes(segments)
+    stream.push_bytes(payload)
+    let crc: u32 = 0
+    for byte in stream.view_of()[start..stream.len()] {
+        crc = (crc << 8) ^ table[((crc >> 24) ^ byte.to_u32()).to_u64()]
+    }
+    stream.put_u32_le(start + 22, crc)
+}
+
+@export("provider_ogg")
+pub fn ogg(packets: [u8], lengths: [u8], rate: i32, samples: i32, mut out: [u8]) -> i32 {
+    if rate <= 0 || samples <= 0 || lengths.len() == 0 || lengths.len() % 2 != 0 { return 0 }
+    let table = ogg_table()
+    let stream = std.bytes.Bytes.new()
+    let header = std.bytes.Bytes.new()
+    header.push_str("OpusHead")
+    header.push_byte(1)
+    header.push_byte(1)
+    header.push_u16_le(312)
+    header.push_u32_le(rate.to_u32())
+    header.push_u16_le(0)
+    header.push_byte(0)
+    let single: Vec<u8> = [19]
+    ogg_page(mut stream, table, 2, 0, 0, single, header)
+    header.clear()
+    header.push_str("OpusTags")
+    header.push_u32_le(3)
+    header.push_str("nod")
+    header.push_u32_le(0)
+    ogg_page(mut stream, table, 0, 0, 1, single, header)
+    let frames = lengths.len() / 2
+    let frame: u64 = 0
+    let offset: u64 = 0
+    let sequence: u32 = 2
+    let segments = std.bytes.Bytes.new()
+    while frame < frames {
+        let start = offset
+        let first = frame
+        segments.clear()
+        while frame < frames && frame - first < 25 {
+            let length = std.bytes.load_u16_le(lengths, frame * 2).to_u64()
+            if segments.len() + length / 255 + 1 > 255 { break }
+            for _ in 0..(length / 255) { segments.push_byte(255) }
+            segments.push_byte((length % 255).to_u8())
+            offset += length
+            frame += 1
+        }
+        if frame == first || offset > packets.len() { return 0 }
+        let last = frame == frames
+        let position = if last { 312 + samples.to_u64() * 48000 / rate.to_u64() } else { frame * 960 }
+        ogg_page(mut stream, table, if last { 4 } else { 0 }, position, sequence, segments, packets[start..offset])
+        sequence += 1
+    }
+    if offset != packets.len() || stream.len() > 0x7fffffff { return 0 }
+    if out.len() < stream.len() { return -stream.len().to_i32() }
+    std.slice.copy_bytes(mut out, stream.view_of()).to_i32()
+}
+
+test "resampling enforces the remaining duration after upsampling and rejects nonfinite samples" {
+    let source = std.bytes.Bytes.new()
+    source.push_u32_le(0x3f800000)
+    let out = Vec.filled<u8>(8, 0)
+    assert mono(source, 1, 8000.0, 1, mut out) == 1
+    assert mono(source, 1, 8000.0, 2, mut out) == 8
+    assert std.bytes.load_u32_le(out, 4) == 0x3f800000
+    source.put_u32_le(0, 0x7fc00000)
+    assert mono(source, 1, 8000.0, 2, mut out) == 2
+}

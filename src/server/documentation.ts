@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
+import { blood } from '../shared/blood.ts';
 import type { Documentation } from '../ports/agent.ts';
 
 const parser = unified().use(remarkParse);
@@ -158,24 +159,26 @@ export function createDocumentation(root: string): Documentation {
         const matched = queryWords.filter((word) => section.headingWords.has(word)).length;
         return matched >= Math.min(2, queryWords.length) ? matched / section.headingWords.size : 0;
       };
-      const relevance = (section: (typeof sections)[number]) =>
-        terms.reduce((score, word) => {
-          const frequency = section.terms.get(word) ?? 0;
-          const normalized =
-            (frequency * 2.2) /
-            (frequency + 1.2 * (0.25 + (0.75 * section.length) / averageLength));
-          return score + weights.get(word)! * normalized * (section.labels.has(word) ? 2 : 1);
-        }, 0);
-      const weights = new Map(
-        terms.map((word) => [
-          word,
-          Math.log(
-            1 +
-              (sections.length - (frequencies.get(word) ?? 0) + 0.5) /
-                ((frequencies.get(word) ?? 0) + 0.5),
-          ),
-        ]),
-      );
+      const hits = new DataView(new ArrayBuffer(terms.length * 12));
+      const relevance = (section: (typeof sections)[number]) => {
+        let offset = 0;
+        for (const word of terms) {
+          const frequency = section.terms.get(word);
+          if (!frequency) continue;
+          hits.setUint32(offset, frequencies.get(word)!, true);
+          hits.setUint32(offset + 4, frequency, true);
+          hits.setUint32(offset + 8, Number(section.labels.has(word)), true);
+          offset += 12;
+        }
+        if (!offset) return 0;
+        return blood.number(
+          'server_document_score',
+          sections.length,
+          section.length,
+          averageLength,
+          new Uint8Array(hits.buffer, 0, offset),
+        );
+      };
       return sections
         .map((section) => {
           return {

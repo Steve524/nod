@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { Activity, AppState } from '../../shared/contracts';
 import { api, errorMessage, post } from '../lib/api';
-import {
-  initialStreamState,
-  persistedStreams,
-  streamReducer,
-  type StreamDelta,
-} from '../lib/streams';
+import { initialStreamState, persistedStreams, streamReducer } from '../lib/streams';
 import { sessionStore } from '../lib/session';
 import { pageDataCache } from '../lib/page-data-cache';
 import { subscribeAppEvents } from '../lib/app-events';
@@ -28,18 +23,6 @@ export function useAppState(accountId?: string) {
   const activitySeen = useRef(0);
   const stateRequestDone = useRef<Promise<void> | null>(null);
   const nextRefresh = useRef<Promise<void> | null>(null);
-  const pendingDeltas = useRef(new Map<string, StreamDelta>());
-  const flushTimer = useRef<number | null>(null);
-  const flushDeltas = useCallback(() => {
-    if (flushTimer.current !== null) {
-      window.clearTimeout(flushTimer.current);
-      flushTimer.current = null;
-    }
-    if (!pendingDeltas.current.size) return;
-    const items = [...pendingDeltas.current.values()];
-    pendingDeltas.current.clear();
-    dispatchStream({ type: 'deltas', items });
-  }, []);
   const cancelStateRead = useCallback(() => {
     stateRequest.current?.abort();
     stateRequest.current = null;
@@ -55,7 +38,6 @@ export function useAppState(accountId?: string) {
       requestVersion.current++;
     }
     threadId.current = next;
-    flushDeltas();
     dispatchStream({ type: 'thread', threadId: next });
     setState((current) =>
       current && current.threadId !== next
@@ -99,26 +81,27 @@ export function useAppState(accountId?: string) {
         if (retiredThreads.current.has(next.threadId)) return;
         revision.current = next.eventRevision;
         advanceThread(next.threadId);
-        flushDeltas();
         dispatchStream(persistedStreams(next));
         setState((current) =>
           current && activitySeen.current !== seen ? { ...next, activity: current.activity } : next,
         );
         setError('');
       } catch (cause) {
-        if (active.current && !controller.signal.aborted && version === requestVersion.current)
+        if (active.current && !controller.signal.aborted && version === requestVersion.current) {
+          revision.current = undefined;
           setError(
             signal.aborted && signal.reason?.name === 'TimeoutError'
               ? 'The chat update did not finish within 15 seconds.'
               : errorMessage(cause),
           );
+        }
       } finally {
         if (stateRequest.current === controller) stateRequest.current = null;
       }
     })();
     stateRequestDone.current = request;
     return request;
-  }, [accountId, advanceThread, flushDeltas]);
+  }, [accountId, advanceThread]);
 
   const resetConversation = useCallback(
     (expectedThreadId: string, forget = false) => {
@@ -152,21 +135,6 @@ export function useAppState(accountId?: string) {
     active.current = true;
     let subscribed = true;
     let activityWithoutScheduleRuns = '[]';
-    const queueDelta = (delta: StreamDelta) => {
-      const key = `${delta.threadId ?? ''}\0${delta.turnId}\0${delta.streamId ?? ''}`;
-      const existing = pendingDeltas.current.get(key);
-      if (existing) {
-        existing.text += delta.text;
-        if (delta.done) existing.done = true;
-      } else {
-        pendingDeltas.current.set(key, { ...delta });
-      }
-      if (delta.done) {
-        flushDeltas();
-        return;
-      }
-      if (flushTimer.current === null) flushTimer.current = window.setTimeout(flushDeltas, 100);
-    };
     revision.current = undefined;
     const initialRead = refresh();
     let joining = true;
@@ -215,6 +183,10 @@ export function useAppState(accountId?: string) {
           if (data.type === 'refresh') {
             pageDataCache.revalidateActive();
             const expected = data.eventRevision;
+            if (expected && !joining) {
+              if (stateRequest.current) cancelStateRead();
+              else if (revision.current === expected) return;
+            }
             if (joining && expected) {
               void initialRead.then(() => {
                 if (subscribed && revision.current !== expected) void refresh();
@@ -232,7 +204,8 @@ export function useAppState(accountId?: string) {
               if (!retiredThreads.current.has(data.threadId)) void refresh();
               return;
             }
-            queueDelta({
+            dispatchStream({
+              type: 'delta',
               threadId: data.threadId,
               turnId: data.turnId,
               botId: typeof data.botId === 'string' ? data.botId : null,
@@ -250,16 +223,11 @@ export function useAppState(accountId?: string) {
     return () => {
       active.current = false;
       subscribed = false;
-      if (flushTimer.current !== null) {
-        window.clearTimeout(flushTimer.current);
-        flushTimer.current = null;
-      }
-      pendingDeltas.current.clear();
       requestVersion.current++;
       cancelStateRead();
       closeEvents();
     };
-  }, [refresh, advanceThread, cancelStateRead, flushDeltas, accountId]);
+  }, [refresh, advanceThread, cancelStateRead, accountId]);
 
   useEffect(() => {
     feedbackClient.savedMessages = state ? state.messages.length : null;
@@ -274,7 +242,6 @@ export function useAppState(accountId?: string) {
 
   const persistBotStreams = useCallback(
     (botId: string, messages: AppState['messages'], settledTurnIds: string[]) => {
-      flushDeltas();
       dispatchStream({
         type: 'persisted',
         botId,
@@ -282,7 +249,7 @@ export function useAppState(accountId?: string) {
         discardedTurnIds: settledTurnIds,
       });
     },
-    [flushDeltas],
+    [],
   );
 
   const streams = streamState.active;

@@ -1,0 +1,179 @@
+namespace nod
+
+@derive(std.Json)
+priv struct ExportArea {
+    area: str,
+    label: str,
+}
+
+@derive(std.Json)
+priv struct ExportSource {
+    text: Option<str>,
+    at: Option<str>,
+    channel: Option<str>,
+}
+
+@derive(std.Json)
+priv struct ExportNote {
+    area: str,
+    status: str,
+    text: str,
+    expires: Option<str>,
+    edited: Option<str>,
+    sources: Vec<ExportSource>,
+}
+
+@derive(std.Json)
+priv struct ExportArchive {
+    text: str,
+    reason: str,
+    archived: str,
+}
+
+@derive(std.Json)
+priv struct ExportSkill {
+    name: str,
+    description: str,
+    body: str,
+    date: str,
+    source: Option<str>,
+}
+
+@derive(std.Json)
+priv struct MemoryExport {
+    exported: str,
+    areas: Vec<ExportArea>,
+    saving: bool,
+    sensitive: bool,
+    notes: Vec<ExportNote>,
+    archive: Vec<ExportArchive>,
+    skills: Vec<ExportSkill>,
+    retired: Vec<ExportSkill>,
+    added: Vec<ExportSkill>,
+}
+
+priv fn export_day(value: str) -> str {
+    value[0..value.floor_char_boundary(std.num.min(value.len(), 10))]
+}
+
+priv fn markdown_text(value: str) -> str {
+    let result = ""
+    let pending = false
+    for c in value.chars() {
+        if js_space(c) {
+            pending = !result.is_empty()
+            continue
+        }
+        if pending { result.push(" ") }
+        pending = false
+        if c == '\\' || c == '`' || c == '*' || c == '_' || c == '[' || c == ']' || c == '<' || c == '>' || c == '|' || c == '~' || c == '#' {
+            result.push("\\")
+        }
+        std.text.push_char(mut result, c)
+    }
+    result
+}
+
+priv fn export_note(mut result: str, note: ExportNote) {
+    result.push("\n- ${markdown_text(note.text)}")
+    if note.expires is .Some(until) && !until.is_empty() { result.push(" (until $until)") }
+    for source in note.sources {
+        let .Some(text) = source.text else { continue }
+        let .Some(at) = source.at else { continue }
+        if text.is_empty() || at.is_empty() { continue }
+        let channel = match source.channel ?? "web" {
+            "web" => "Nod web",
+            "telegram" => "Telegram",
+            "whatsapp" => "WhatsApp",
+            other => other.clone(),
+        }
+        result.push("\n  - “${markdown_text(text)}” ($channel, ${export_day(at)})")
+    }
+    if note.edited is .Some(edited) && !edited.is_empty() {
+        let action = if note.sources.is_empty() { "Written" } else { "Updated" }
+        result.push("\n  - $action by you on ${export_day(edited)}")
+    }
+}
+
+priv fn export_status(mut result: str, data: MemoryExport, status: str, label: str) {
+    let started = false
+    for area in data.areas {
+        let group = false
+        for note in data.notes {
+            if note.status != status || note.area != area.area { continue }
+            if !started {
+                result.push("\n\n## $label")
+                started = true
+            }
+            if !group {
+                result.push("\n\n### ${area.label}\n")
+                group = true
+            }
+            export_note(mut result, note)
+        }
+    }
+}
+
+priv fn archive_reason(reason: str) -> str {
+    match reason {
+        "superseded" => "Replaced",
+        "merged" => "Merged",
+        "duplicate" => "Duplicate",
+        "expired" => "Expired",
+        "stale" => "Not mentioned again",
+        "obsolete" => "No longer true",
+        "contradicted" => "Contradicted",
+        "manual" => "Archived by you",
+        _ => "undefined",
+    }
+}
+
+priv fn export_skills(mut result: str, skills: Vec<ExportSkill>, heading: str, action: str) {
+    if skills.is_empty() { return }
+    result.push("\n\n## $heading")
+    for skill in skills {
+        result.push("\n\n### ${markdown_text(skill.name)}\n\n${markdown_text(skill.description)} ")
+        if skill.source is .Some(source) { result.push(markdown_text(source)) } else { result.push(action) }
+        result.push(" on ${export_day(skill.date)}.\n\n    ")
+        result.push(skill.body.replace("\n", "\n    "))
+    }
+}
+
+@export("text_memory_filename")
+pub fn memory_filename(input: [u8], mut out: [u8]) -> i32 {
+    let day = export_day(std.text.from_utf8_lossy(input))
+    write_text("nod-memory-$day.md", mut out)
+}
+
+@export("text_memory_markdown")
+pub fn memory_markdown(input: [u8], mut out: [u8]) -> i32 {
+    let data = std.json.decode<MemoryExport>(std.text.from_utf8_lossy(input)) catch {
+        std.json.Bad { .. } => return 0
+    }
+    let result = "# What Nod remembers about you\n\nExported on ${export_day(data.exported)}."
+    result.push("\n\nNod keeps short notes about you so it does not have to ask twice. Each note has a status:\n")
+    result.push("\n- **Confirmed**: You said it, wrote it or confirmed it. Nod uses it.")
+    result.push("\n- **Learned**: Nod heard it in two or more of your messages. Nod uses it.")
+    result.push("\n- **Mentioned once**: Nod heard it once. It is a guess until you confirm it or say it again.")
+    result.push("\n- **Let go**: Archived by you, replaced or expired. Automatically learned plans and older guesses without fact details also move here after 60 days without repetition when they have fewer than two sources. You can bring them back while they remain in the archive.")
+    let saving = if data.saving { "on" } else { "off" }
+    let sensitive = if data.sensitive { "remembered" } else { "learned only when you ask" }
+    result.push("\n\nSaving new notes is $saving. Sensitive topics (health, religion, politics and similar) are $sensitive.")
+    export_status(mut result, data, "stated", "Confirmed")
+    export_status(mut result, data, "observed", "Learned")
+    export_status(mut result, data, "tentative", "Mentioned once")
+    if !data.archive.is_empty() {
+        result.push("\n\n## Let go\n")
+        for item in data.archive {
+            result.push("\n- ~~${markdown_text(item.text)}~~ ${archive_reason(item.reason)} on ${export_day(item.archived)}.")
+        }
+    }
+    export_skills(mut result, data.skills, "Skills Nod learned\n\nHow Nod did a task, written by Nod so it can follow the same steps next time.", "Updated")
+    export_skills(mut result, data.retired, "Skills let go\n\nMoved out when Nod had 40 skills. You can bring them back while they remain in the archive.", "Let go")
+    export_skills(mut result, data.added, "Skills you added\n\nSkills written elsewhere that you reviewed and added, kept as written.", "")
+    if data.notes.is_empty() && data.skills.is_empty() && data.retired.is_empty() && data.added.is_empty() {
+        result.push("\n\nNothing yet.")
+    }
+    result.push("\n")
+    write_text(result, mut out)
+}

@@ -1,0 +1,302 @@
+namespace nod
+
+priv fn fence_prefix(s: [u16], start: u64) -> u64 {
+    let i = start
+    while i < s.len() && (s[i] == 32 || s[i] == 9 || s[i] == 62) { i += 1 }
+    i
+}
+
+priv fn markdown_run(s: [u16], start: u64, ch: u16) -> u64 {
+    let i = start
+    while i < s.len() && s[i] == ch { i += 1 }
+    i
+}
+
+priv fn markdown_line(s: [u16], start: u64) -> u64 {
+    let i = start
+    while i < s.len() && s[i] != 10 { i += 1 }
+    i
+}
+
+priv fn fence_end(s: [u16], start: u64) -> u64 {
+    let i = fence_prefix(s, start)
+    if i == s.len() || (s[i] != 96 && s[i] != 126) { return start }
+    let marker = s[i]
+    let end = markdown_run(s, i, marker)
+    if end - i < 3 { return start }
+    let line = markdown_line(s, end)
+    if marker == 96 {
+        for j in end..line {
+            if s[j] == marker { return start }
+        }
+    }
+    while line < s.len() {
+        let prefix = fence_prefix(s, line + 1)
+        line = markdown_line(s, prefix)
+        let tail = markdown_run(s, prefix, marker)
+        if tail - prefix >= end - i {
+            while tail < line && (s[tail] == 32 || s[tail] == 9 || s[tail] == 13) { tail += 1 }
+            if tail == line { return line }
+        }
+    }
+    s.len()
+}
+
+priv fn link_end(s: [u16], bracket: u64) -> u64 {
+    if bracket + 1 >= s.len() || s[bracket + 1] != 40 { return bracket }
+    let i = bracket + 2
+    while i < s.len() {
+        if s[i] == 41 { return i + 1 }
+        if s[i] == 32 || (s[i] >= 9 && s[i] <= 13) { break }
+        i += 1
+    }
+    bracket
+}
+
+@export("provider_mentions")
+pub fn mentions(s: [u16], spans: [u8], mut out: [u8]) -> i32 {
+    let i: u64 = 0
+    let span: u64 = 0
+    let written: u64 = 0
+    let failed_link: u64 = 0
+    let failed_ticks = std.Set.new<u64>()
+    while i < s.len() {
+        if i == 0 || s[i - 1] == 10 {
+            failed_ticks.clear()
+            failed_link = 0
+            let end = fence_end(s, i)
+            if end > i {
+                i = end
+                continue
+            }
+        }
+        let ch = s[i]
+        i += 1
+        if ch == 92 {
+            if i < s.len() && (s[i] == 92 || s[i] == 96 || s[i] == 91) { i += 1 }
+        } else if ch == 96 {
+            let end = markdown_run(s, i, ch)
+            let length = end - i + 1
+            i = end
+            if failed_ticks.contains(length) { continue }
+            let j = i
+            while j < s.len() && s[j] != 10 {
+                if s[j] != ch {
+                    j += 1
+                    continue
+                }
+                let close = markdown_run(s, j, ch)
+                if close - j == length {
+                    i = close
+                    break
+                }
+                j = close
+            }
+            if i == end { let _ = failed_ticks.insert(length) }
+        } else if ch == 91 && i > failed_link {
+            let j = i
+            while j < s.len() && s[j] != 10 && s[j] != 93 {
+                if s[j] == 92 && j + 1 < s.len() && s[j + 1] != 10 { j += 1 }
+                j += 1
+            }
+            failed_link = j
+            if j < s.len() && s[j] == 93 {
+                let end = link_end(s, j)
+                if end > j { i = end }
+            }
+        } else if ch == 64 {
+            if span + 8 <= spans.len() && std.bytes.load_u32_le(spans, span).to_u64() == i - 1 {
+                let end = std.bytes.load_u32_le(spans, span + 4).to_u64()
+                if end >= i && end <= s.len() { i = end }
+                span += 8
+                continue
+            }
+            if written + 4 <= out.len() {
+                std.bytes.store_u32_le_slice(mut out, written, (i - 1).to_u32())
+            }
+            written += 4
+        }
+    }
+    if written > out.len() { return -written.to_i32() }
+    written.to_i32()
+}
+
+@export("provider_quoted_printable")
+pub fn quoted_printable(input: [u8], mut out: [u8]) -> i32 {
+    if out.len() < input.len() { return -input.len().to_i32() }
+    let i: u64 = 0
+    let written: u64 = 0
+    while i < input.len() {
+        let byte = input[i]
+        i += 1
+        if byte == '=' && i + 2 <= input.len() {
+            let hi = std.enc.HEX_VALUES[input[i].to_u64()]
+            let lo = std.enc.HEX_VALUES[input[i + 1].to_u64()]
+            if hi < 16 && lo < 16 {
+                byte = hi * 16 + lo
+                i += 2
+            }
+        }
+        out[written] = byte
+        written += 1
+    }
+    written.to_i32()
+}
+
+priv fn vcard_marker(line: [u8]) -> i32 {
+    if std.bytes.eq_ignore_ascii_case(line, 0, line.len(), "BEGIN:VCARD") { return 1 }
+    if std.bytes.eq_ignore_ascii_case(line, 0, line.len(), "END:VCARD") { return -1 }
+    0
+}
+
+priv fn vcard_key(header: [u8]) -> u64 {
+    let end = std.bytes.find_byte(header, 0, header.len(), ';')
+    let dot = std.bytes.find_byte(header, 0, end, '.')
+    let key: u64 = 0
+    if dot < end {
+        if dot == 0 { return header.len() }
+        for i in 0..dot {
+            if !std.text.is_ascii_alnum(header[i]) && header[i] != '-' && header[i] != '_' { return header.len() }
+        }
+        key = dot + 1
+    }
+    if key >= end || !std.text.is_ascii_alpha(header[key]) { return header.len() }
+    for i in key..end {
+        if !std.text.is_ascii_alnum(header[i]) && header[i] != '-' { return header.len() }
+    }
+    let params = std.text.from_utf8_lossy(header[end..header.len()])
+    if params.contains("\r") || params.contains("\u{2028}") || params.contains("\u{2029}") { return header.len() }
+    key
+}
+
+priv fn vcard_param(header: [u8], name: str, fallback: str) -> str {
+    let end = std.bytes.find_byte(header, 0, header.len(), ';')
+    if end == header.len() { return fallback.clone() }
+    let start = end + 1
+    let quoted = false
+    for i in start..=header.len() {
+        if i < header.len() && header[i] == '"' { quoted = !quoted }
+        if i == header.len() || (!quoted && header[i] == ';') {
+            if i >= start + name.len() && std.bytes.eq_ignore_ascii_case(header, start, start + name.len(), name) {
+                let value = start + name.len()
+                let limit = i
+                if value < limit && header[value] == '"' { value += 1 }
+                if value < limit && header[limit - 1] == '"' { limit -= 1 }
+                return std.text.from_utf8_lossy(header[value..limit])
+            }
+            start = i + 1
+        }
+    }
+    fallback.clone()
+}
+
+priv fn vcard_encoding(header: [u8]) -> bool {
+    let enc = vcard_param(header, "ENCODING=", "")
+    std.bytes.eq_ignore_ascii_case(enc, 0, enc.len(), "QUOTED-PRINTABLE")
+}
+
+@export("provider_vcard_fields")
+pub fn vcard_fields(card: [u8], mut out: [u8]) -> i32 {
+    let fields = std.bytes.Bytes.new()
+    let pos: u64 = 0
+    while pos < card.len() {
+        let start = pos
+        let end = std.bytes.find_byte(card, pos, card.len(), 10)
+        pos = end + 1
+        if pos <= card.len() && end > start && card[end - 1] == 13 { end -= 1 }
+        let quoted = false
+        for i in start..end {
+            if card[i] == '"' { quoted = !quoted }
+            if quoted || card[i] != ':' { continue }
+            let header = card[start..i]
+            let key = vcard_key(header)
+            if key == header.len() { break }
+            let limit = std.bytes.find_byte(header, key, header.len(), ';')
+            for j in key..limit { fields.push_byte(std.text.ascii_upper(header[j])) }
+            fields.push_byte(0)
+            if vcard_encoding(header) {
+                fields.push_byte('=')
+                fields.push_str(vcard_param(header, "CHARSET=", "utf-8"))
+            }
+            fields.push_byte(0)
+            fields.push_bytes(card[(i + 1)..end])
+            fields.push_byte(0)
+            break
+        }
+    }
+    if fields.len() > out.len() { return -fields.len().to_i32() }
+    std.slice.copy_bytes(mut out, fields.view_of()).to_i32()
+}
+
+@export("provider_vcards")
+pub fn vcards(input: [u8], mut out: [u8]) -> i32 {
+    if std.bytes.find_byte(input, 0, input.len(), 0) < input.len() { return 0 }
+    let cards = std.bytes.Bytes.new()
+    let line = std.bytes.Bytes.new()
+    let active = false
+    let pos: u64 = 0
+    while pos <= input.len() {
+        line.clear()
+        let quoted = false
+        let complete = false
+        let printable = false
+        let first = true
+        let soft = false
+        loop {
+            let end = std.bytes.find_byte(input, pos, input.len(), 10)
+            let limit = end
+            if end < input.len() && limit > pos && input[limit - 1] == 13 { limit -= 1 }
+            let fold = pos < limit && (input[pos] == 32 || input[pos] == 9)
+            if !first {
+                if soft && vcard_marker(input[pos..limit]) == 0 {
+                    line.truncate(line.len() - 1)
+                } else if !fold { break }
+                if fold { pos += 1 }
+            }
+            first = false
+            let from = line.len()
+            line.push_bytes(input[pos..limit])
+            if !complete {
+                for i in pos..limit {
+                    if input[i] == '"' { quoted = !quoted }
+                    if input[i] == ':' && !quoted {
+                        complete = true
+                        let header = line.view_of()[0..(from + (i - pos))]
+                        printable = vcard_key(header) < header.len() && vcard_encoding(header)
+                        break
+                    }
+                }
+            }
+            soft = printable && limit > pos && input[limit - 1] == '='
+            pos = end + 1
+            if pos > input.len() { break }
+        }
+        let marker = vcard_marker(line)
+        if marker == 1 {
+            if active { return 0 }
+            if !cards.is_empty() { cards.push_byte(0) }
+            active = true
+        } else if active {
+            cards.push_str("\r\n")
+        } else if marker == -1 { return 0 }
+        if active { cards.push_bytes(line) }
+        if marker == -1 { active = false }
+    }
+    if active { return 0 }
+    if cards.len() > out.len() { return -cards.len().to_i32() }
+    std.slice.copy_bytes(mut out, cards.view_of()).to_i32()
+}
+
+
+test "a folded contact must not hide an unclosed second card" {
+    let out = Vec.filled<u8>(128, 0)
+    assert vcards("BEGIN:VCARD\nFN;ENCODING=QUOTED-PRINTABLE:Example=\nEND:VCARD\nBEGIN:VCARD", mut out) == 0
+}
+
+test "mention offsets skip quoted code and link labels" {
+    let text: Vec<u16> = [62, 96, 96, 96, 10, 64, 10, 62, 96, 96, 96, 10, 91, 64, 93, 40, 41, 64]
+    let spans: Vec<u8> = []
+    let out = Vec.filled<u8>(16, 0)
+    assert mentions(text, spans, mut out) == 4
+    assert std.bytes.load_u32_le(out, 0) == 17
+}

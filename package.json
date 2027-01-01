@@ -8,6 +8,7 @@
     "node": ">=24.21.0"
   },
   "scripts": {
+    "build:blood": "node scripts/build-blood.mjs",
     "dev": "node scripts/start.mjs",
     "dev:server": "tsx watch src/server/index.ts",
     "style-guide": "vite --open /style-guide.html",

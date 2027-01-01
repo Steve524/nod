@@ -1,0 +1,40 @@
+namespace nod.spans
+
+@derive(Copy)
+priv struct Span {
+    start: u32,
+    end: u32,
+    replacement: u32,
+}
+
+@export("text_merge_redactions")
+pub fn merge_redactions(input: [u8], mut out: [u8]) -> i32 {
+    if input.is_empty() || input.len() % 12 != 0 { return 0 }
+    if out.len() < input.len() { return -input.len().to_i32() }
+    let spans = Vec.with_capacity<Span>(input.len() / 12)
+    for i in 0..(input.len() / 12) {
+        spans.push(Span {
+            start: std.bytes.load_u32_le(input, i * 12),
+            end: std.bytes.load_u32_le(input, i * 12 + 4),
+            replacement: std.bytes.load_u32_le(input, i * 12 + 8),
+        })
+    }
+    spans.sort_by { a, b =>
+        if a.start == b.start { b.end.cmp(a.end) } else { a.start.cmp(b.start) }
+    }
+    let size: u64 = 0
+    let current = spans[0]
+    for i in 1..=spans.len() {
+        if i < spans.len() && spans[i].start < current.end {
+            current.end = std.num.max(current.end, spans[i].end)
+            if current.replacement != spans[i].replacement { current.replacement = 0 }
+        } else {
+            std.bytes.store_u32_le_slice(mut out, size, current.start)
+            std.bytes.store_u32_le_slice(mut out, size + 4, current.end)
+            std.bytes.store_u32_le_slice(mut out, size + 8, current.replacement)
+            size += 12
+            if i < spans.len() { current = spans[i] }
+        }
+    }
+    size.to_i32()
+}

@@ -1,0 +1,1 @@
+Package { name: "nod", ffi: Ffi { symbols: ["nod_*", "text_*", "provider_*", "server_*", "validator_*", "memory_*", "action_*", "approval_*"] } }

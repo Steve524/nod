@@ -30,6 +30,25 @@ To run one test file while you work:
 pnpm exec tsx --test tests/approvals.test.ts
 ```
 
+## Change Blood code
+
+Nod ships a compiled WebAssembly module in `src/shared/blood.generated.ts`, so running Nod doesn't require the Blood compiler. Node.js loads the embedded module. The production web build serves it as a separate, compressed asset for features such as app search.
+
+Keep the module off the sign-in, workspace and chat startup paths. Shared helpers needed during startup use TypeScript in the browser and Blood in Node.js. When you change one of those helpers, check both paths against the same inputs. The build counts any WebAssembly asset loaded by a startup script against that page's size limit.
+
+To edit the code under `blood/src`, install Blood 0.0.28 and LLVM with Clang and `wasm-ld`. From the repository root, run these checks and rebuild the module.
+
+```sh title="Terminal"
+cd blood
+blood check
+blood test
+blood lint
+cd ..
+pnpm run build:blood
+```
+
+Run the affected application tests after rebuilding. Include the generated file with your source changes. To verify a checkout, rebuild and run `git diff --exit-code -- src/shared/blood.generated.ts`.
+
 ## Available application checks
 
 App connector changes must pass `pnpm check:apps`. The required CI workflow always runs this command. See [Test the app](/contribute/apps/test/) for fixtures and separate provider acceptance.

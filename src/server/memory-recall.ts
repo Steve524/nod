@@ -1,3 +1,4 @@
+import { blood } from '../shared/blood.ts';
 import type { Pool } from 'pg';
 import type { MemoryCurator } from '../ports/memory-curator.ts';
 import type { RuntimeContext } from '../ports/agent.ts';
@@ -348,8 +349,6 @@ export function scoreNotesDeterministic(
     for (const term of hits.keys()) frequency.set(term, (frequency.get(term) ?? 0) + 1);
     return { note, text, spoken: ` ${tokens.join(' ')} `, hits };
   });
-  const rarity = (term: string) =>
-    Math.log(1 + notes.length / frequency.get(term)!) / Math.log(1 + notes.length);
   const scored = matched
     .map(({ note, text, spoken, hits }) => {
       const factEntities = (note.fact?.entities ?? []).map((fact) => ({
@@ -357,36 +356,39 @@ export function scoreNotesDeterministic(
         spoken: phrase(fact),
         in: mention(fact),
       }));
-      let score = 0;
-      let entityHit = false;
+      let textMatches = 0;
+      let factMatches = 0;
       for (const { entity, in: mentioned } of mentions) {
-        if (mentioned(text, spoken)) {
-          score += 6;
-          entityHit = true;
-        }
+        if (mentioned(text, spoken)) textMatches++;
         if (
           factEntities.some(
             (fact) => mentioned(fact.text, fact.spoken) || fact.in(entity, phrase(entity)),
           )
-        ) {
-          score += 5;
-          entityHit = true;
-        }
+        )
+          factMatches++;
       }
-      if (note.fact?.occurredOn && lowerEntities.some((e) => e.includes(note.fact!.occurredOn!))) {
-        score += 4;
+      const terms = new DataView(new ArrayBuffer(hits.size * 8));
+      let offset = 0;
+      for (const [term, strength] of hits) {
+        terms.setUint32(offset, frequency.get(term)!, true);
+        terms.setUint32(offset + 4, strength, true);
+        offset += 8;
       }
-      for (const [term, hit] of hits) score += hit * rarity(term);
-      if ((entityHit || hits.size) && restrictionNotePattern.test(note.text)) {
-        score += 4;
-      }
-      if (
-        mode === 'personalize' &&
-        (note.path.startsWith('preferences/') || note.path.startsWith('lessons/'))
-      ) {
-        score += hits.size || entityHit ? 3 : 1;
-      }
-      if (note.status === 'stated' && score > 0) score += 1;
+      const date = note.fact?.occurredOn;
+      const score = blood.number(
+        'server_note_score',
+        notes.length,
+        textMatches,
+        factMatches,
+        Number(Boolean(date && lowerEntities.some((entity) => entity.includes(date)))),
+        Number(restrictionNotePattern.test(note.text)),
+        Number(
+          mode === 'personalize' &&
+            (note.path.startsWith('preferences/') || note.path.startsWith('lessons/')),
+        ),
+        Number(note.status === 'stated'),
+        new Uint8Array(terms.buffer),
+      );
       return { note, score: Math.round(score * 1e6) };
     })
     .filter((item) => item.score > 0)

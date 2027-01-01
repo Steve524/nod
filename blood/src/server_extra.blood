@@ -1,0 +1,42 @@
+namespace nod
+
+priv fn digits(value: str) -> bool {
+    if value.is_empty() { return false }
+    for index in 0..value.len() {
+        if !std.text.is_ascii_digit(value.byte(index)) { return false }
+    }
+    true
+}
+
+@export("server_cadence")
+pub fn cadence(kind_input: [u8], cron_input: [u8]) -> i32 {
+    let kind = std.text.from_utf8_lossy(kind_input)
+    if kind == "once" { return 1 }
+    let cron = std.text.from_utf8_lossy(cron_input).trim()
+    let fields = std.text.split_whitespace(cron)
+    if fields.len() != 5 { return 0 }
+    let minute = fields[0]
+    let hour = fields[1]
+    let day = fields[2]
+    let month = fields[3]
+    let weekday = fields[4]
+    if digits(minute) && month == "*" {
+        if hour == "*" && day == "*" && weekday == "*" { return 2 }
+        if digits(hour) {
+            if day == "*" && weekday == "*" { return 3 }
+            if day == "*" && digits(weekday) { return 4 }
+            if digits(day) && weekday == "*" { return 5 }
+        }
+    }
+    0
+}
+
+test "classifies schedule cadence and malformed cron as custom" {
+    assert cadence(std.bytes.of_str("once"), std.bytes.of_str("")) == 1
+    assert cadence(std.bytes.of_str("recurring"), std.bytes.of_str("0 * * * *")) == 2
+    assert cadence(std.bytes.of_str("recurring"), std.bytes.of_str("0 9 * * *")) == 3
+    assert cadence(std.bytes.of_str("recurring"), std.bytes.of_str("0 9 * * 1")) == 4
+    assert cadence(std.bytes.of_str("recurring"), std.bytes.of_str("0 9 1 * *")) == 5
+    assert cadence(std.bytes.of_str("recurring"), std.bytes.of_str("0 9 * * 1  ")) == 4
+    assert cadence(std.bytes.of_str("recurring"), std.bytes.of_str("0x 9 * * *")) == 0
+}

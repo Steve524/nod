@@ -697,7 +697,10 @@ export function createAgentRuntime(dependencies: {
       return confirmationNotice;
     };
 
+    let streamTimer: ReturnType<typeof setTimeout> | undefined;
     const flushText = () => {
+      clearTimeout(streamTimer);
+      streamTimer = undefined;
       if (bufferedText && !stopped && speaks) {
         if ((speakNext || owed.length) && (taskStartRevision !== requestRevision || owed.length))
           context.delta(bufferedText, (streamId ??= randomUUID()));
@@ -1991,7 +1994,10 @@ export function createAgentRuntime(dependencies: {
           if (event.type === 'text_delta') {
             streamId ??= randomUUID();
             bufferedText += event.text;
-            if (/[.!?\n]\s*$/.test(bufferedText)) flushText();
+            if (context.channel === 'web' && !context.background && (speakNext || owed.length)) {
+              if (!streamedText) flushText();
+              else streamTimer ??= setTimeout(flushText, 100);
+            } else if (/[.!?\n]\s*$/.test(bufferedText)) flushText();
           }
           if (event.type === 'final') {
             pendingReplies = pendingReplies.then(() =>

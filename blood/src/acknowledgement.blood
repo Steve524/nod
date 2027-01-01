@@ -1,0 +1,96 @@
+namespace nod
+
+priv fn ack_terms(value: str) -> Set<str> {
+    let terms = Set.new<str>()
+    for term in value.split(" ") {
+        if !term.is_empty() { terms.insert(term.clone()) }
+    }
+    terms
+}
+
+priv fn ack_shared(first: Set<str>, second: Set<str>) -> u64 {
+    let shared: u64 = 0
+    for word in first.items_view() {
+        if second.contains(word) { shared += 1 }
+    }
+    shared
+}
+
+priv fn polarity(value: str) -> Vec<str> {
+    let negations: Vec<str> = ["no", "not", "never", "nothing", "without", "cannot", "cant", "wont", "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "shouldnt", "wouldnt", "couldnt", "mustnt", "não", "nunca", "sem", "jamais", "non", "pas", "sans", "sin", "nicht", "kein", "ohne", "senza", "mai", "niet", "geen", "zonder"]
+    let result: Vec<str> = []
+    for word in value.split(" ") {
+        if negations.contains(word) { result.push(word.clone()) }
+    }
+    result.sort()
+    result
+}
+
+priv fn conflict(answer: [u8], original: [u8]) -> bool {
+    let answers = std.json.decode<Vec<Vec<str>>>(std.text.from_utf8_lossy(answer)) catch { std.json.Bad { .. } => return true }
+    let candidates = std.json.decode<Vec<Vec<str>>>(std.text.from_utf8_lossy(original)) catch { std.json.Bad { .. } => return true }
+    let sets: Vec<Set<str>> = []
+    for row in candidates {
+        if row.len() != 2 { return true }
+        sets.push(ack_terms(row[0]))
+    }
+    for row in answers {
+        if row.len() != 2 { return true }
+        let terms = ack_terms(row[0])
+        let best = 0.0
+        let index: u64 = 0
+        for i in 0..sets.len() {
+            let shared = ack_shared(terms, sets[i])
+            let size = std.num.max(terms.len(), sets[i].len())
+            if shared == 0 || (shared == 1 && size != 1) { continue }
+            let score = shared.to_f64() / size.to_f64()
+            if score >= 0.5 && score > best {
+                best = score
+                index = i
+            }
+        }
+        if best > 0.0 && polarity(row[1]) != polarity(candidates[index][1]) { return true }
+    }
+    false
+}
+
+priv fn bigrams(a: [u16], b: [u16]) -> bool {
+    if a.len() < 2 || b.len() < 2 { return false }
+    let counts = Map.new<u32, u64>()
+    for i in 1..a.len() {
+        let pair = (a[i - 1].to_u32() << 16) | a[i].to_u32()
+        let n = counts.lookup(pair) ?? 0
+        counts.insert(pair, n + 1)
+    }
+    let shared: u64 = 0
+    for i in 1..b.len() {
+        let pair = (b[i - 1].to_u32() << 16) | b[i].to_u32()
+        let n = counts.lookup(pair) ?? 0
+        if n > 0 {
+            shared += 1
+            counts.insert(pair, n - 1)
+        }
+    }
+    2.0 * shared.to_f64() / (a.len() + b.len() - 2).to_f64() >= 0.84
+}
+
+@export("text_acknowledgement")
+pub fn acknowledgement(mode: i32, equal: i32, words_a: [u8], words_b: [u8], numbers_a: [u8], numbers_b: [u8], clauses_a: [u8], clauses_b: [u8], a: [u16], b: [u16]) -> i32 {
+    let numbers = ack_terms(std.text.from_utf8_lossy(numbers_a))
+    if !numbers.is_subset(ack_terms(std.text.from_utf8_lossy(numbers_b))) { return 0 }
+    let first = ack_terms(std.text.from_utf8_lossy(words_a))
+    let second = ack_terms(std.text.from_utf8_lossy(words_b))
+    let shortest = std.num.min(first.len(), second.len())
+    let longest = std.num.max(first.len(), second.len())
+    let shared = ack_shared(first, second)
+    let possible = equal != 0 || (shortest >= 3 && shared >= 2)
+    if !possible { return 0 }
+    let small = shared * 100
+    let similar = match mode {
+        1 => equal != 0 || (small >= shortest * 30 && small >= longest * 20),
+        2 => equal != 0 || (shared >= 3 && small >= shortest * 45 && small >= longest * 40),
+        3 => equal != 0 || (small >= shortest * 40 && small >= longest * 30),
+        _ => (equal != 0 || (shared >= std.num.min(4, shortest) && small >= shortest * 60 && small >= longest * 55)) && bigrams(a, b)
+    }
+    if similar && !conflict(clauses_a, clauses_b) { 1 } else { 0 }
+}

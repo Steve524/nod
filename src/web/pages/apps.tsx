@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AlertCircle, ListFilter, MessageCircle, Plus, Users, X } from '../ui/icons';
 import type { Configuration, Connection } from '../../shared/contracts';
@@ -15,7 +15,7 @@ import { PageHeader } from '../components/page-title';
 import { AppAccountManager } from '../components/app-account-manager';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { connectionUrl, openSignInWindow, readSetup } from '../lib/connection-url';
-import { searchApps } from '../lib/app-search';
+import { indexApps } from '../lib/app-search';
 import { navigate } from '../lib/navigation';
 import { desktopLinksAvailable, openConnection } from '../lib/desktop';
 import {
@@ -158,19 +158,24 @@ export function Apps({
   const dialogService = useRef('');
   const actionRequest = useRef<AbortController | null>(null);
   const locked = Boolean(busy);
-  const groups = connectionGroups(connections ?? [], catalog ?? []).map((group) => ({
-    ...group,
-    name: group.service.name,
-    slug: group.service.slug,
-    description: group.service.description ?? '',
-    category: (group.service.categories ?? []).join(' '),
-  }));
+  const groups = useMemo(
+    () =>
+      connectionGroups(connections ?? [], catalog ?? []).map((group) => ({
+        ...group,
+        name: group.service.name,
+        slug: group.service.slug,
+        description: group.service.description ?? '',
+        category: (group.service.categories ?? []).join(' '),
+      })),
+    [connections, catalog],
+  );
+  const searchApps = useMemo(() => indexApps(groups), [groups]);
   const managed = groups.find((group) => group.key === manageService);
   const categories = [
     ...new Set(groups.flatMap(({ service }) => (service.categories ?? []).map(categoryKey))),
   ].sort((left, right) => categoryLabel(left).localeCompare(categoryLabel(right)));
   const search = query.trim().toLocaleLowerCase();
-  const filtered = searchApps(groups, query).filter(
+  const filtered = searchApps(query).filter(
     (group) =>
       !selectedCategories.length ||
       group.service.categories?.some((category) =>

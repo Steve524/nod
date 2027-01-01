@@ -1,3 +1,5 @@
+import { blood } from './blood.ts';
+
 export interface RedactionSpan {
   start: number;
   end: number;
@@ -42,20 +44,37 @@ export function redactionMatches(
 
 export function renderRedactionSpans(input: string, spans: RedactionSpan[]) {
   if (!spans.length) return input;
-  const merged: RedactionSpan[] = [];
-  for (const span of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) {
-    const previous = merged.at(-1);
-    if (!previous || span.start >= previous.end) merged.push({ ...span });
-    else {
-      previous.end = Math.max(previous.end, span.end);
-      if (previous.replacement !== span.replacement) previous.replacement = '[redacted]';
-    }
+  const ids = new Map([['[redacted]', 0]]);
+  const records = new DataView(new ArrayBuffer(spans.length * 12));
+  for (const [i, { start, end, replacement }] of spans.entries()) {
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      start >= end ||
+      end > input.length
+    )
+      throw new RangeError('Invalid redaction span.');
+    const id = ids.get(replacement) ?? ids.size;
+    ids.set(replacement, id);
+    records.setUint32(i * 12, start, true);
+    records.setUint32(i * 12 + 4, end, true);
+    records.setUint32(i * 12 + 8, id, true);
   }
+  const bytes = blood.bytes('text_merge_redactions', new Uint8Array(records.buffer));
+  if (!bytes.length || bytes.length % 12) throw new RangeError('Invalid redaction output.');
+  const merged = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const replacements = [...ids.keys()];
   let result = '';
   let offset = 0;
-  for (const span of merged) {
-    result += input.slice(offset, span.start) + span.replacement;
-    offset = span.end;
+  for (let i = 0; i < merged.byteLength; i += 12) {
+    const start = merged.getUint32(i, true);
+    const end = merged.getUint32(i + 4, true);
+    const replacement = replacements[merged.getUint32(i + 8, true)];
+    if (start < offset || start >= end || end > input.length || replacement === undefined)
+      throw new RangeError('Invalid redaction output.');
+    result += input.slice(offset, start) + replacement;
+    offset = end;
   }
   return result + input.slice(offset);
 }

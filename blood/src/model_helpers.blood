@@ -1,0 +1,101 @@
+namespace nod
+
+priv fn effort_rank(level: str) -> i32 {
+    if level == "off" { return 0 }
+    if level == "minimal" { return 1 }
+    if level == "low" { return 2 }
+    if level == "medium" { return 3 }
+    if level == "high" { return 4 }
+    if level == "xhigh" { return 5 }
+    if level == "max" { return 6 }
+    -1
+}
+
+@export("nod_model_lightest_effort")
+pub fn lightest_effort(input: [u8]) -> i32 {
+    if input.len() == 0 { return -1 }
+    let efforts = std.text.from_utf8_lossy(input).split("\n")
+    for index in 0..efforts.len() {
+        let level = efforts[index]
+        if level == "off" || level == "minimal" || level == "low" || level == "medium" {
+            return index.to_i32()
+        }
+    }
+    if efforts.is_empty() { return -1 }
+    0
+}
+
+@export("nod_model_check_effort")
+pub fn check_effort(input: [u8]) -> i32 {
+    if input.len() == 0 { return -1 }
+    let efforts = std.text.from_utf8_lossy(input).split("\n")
+    for index in 0..efforts.len() {
+        let level = efforts[index]
+        if level == "medium" { return index.to_i32() }
+    }
+    if efforts.is_empty() { return -1 }
+    0
+}
+
+@export("nod_model_lighter_effort")
+pub fn lighter_effort(input: [u8], current: [u8]) -> i32 {
+    if input.len() == 0 { return -1 }
+    let efforts = std.text.from_utf8_lossy(input).split("\n")
+    let current_level = std.text.from_utf8_lossy(current)
+    let chosen = effort_rank(current_level)
+    for target in ["low", "medium", "minimal"] {
+        for index in 0..efforts.len() {
+            if efforts[index] == target {
+                if chosen < 0 || effort_rank(target) < chosen { return index.to_i32() }
+                return current_index(efforts, current_level)
+            }
+        }
+    }
+    current_index(efforts, current_level)
+}
+
+priv fn current_index(efforts: [str], current_level: str) -> i32 {
+    for index in 0..efforts.len() {
+        let level = efforts[index]
+        if level == current_level { return index.to_i32() }
+    }
+    if efforts.is_empty() { return -1 }
+    0
+}
+
+@export("nod_model_supports_long_cache_writes")
+pub fn supports_long_cache_writes(api: [u8]) -> i32 {
+    let value = std.text.from_utf8_lossy(api)
+    if value == "anthropic-messages" || value == "bedrock-converse-stream" { 1 } else { 0 }
+}
+
+@export("nod_model_format_retry_delay")
+pub fn format_retry_delay(retry_after_ms: i32, mut out: [u8]) -> i32 {
+    let seconds = retry_after_ms.to_f64() / 1000.0
+    if seconds == 0.0 { return 0 }
+    let amount = if seconds < 60.0 { std.f64.ceil(seconds) } else if seconds < 3600.0 {
+        std.f64.ceil(seconds / 60.0)
+    } else if seconds < 172800.0 { std.f64.ceil(seconds / 3600.0) } else { std.f64.ceil(seconds / 86400.0) }
+    let unit = if seconds < 60.0 { "second" } else if seconds < 3600.0 {
+        "minute"
+    } else if seconds < 172800.0 { "hour" } else { "day" }
+    let suffix = if amount == 1.0 { "" } else { "s" }
+    write_text("about ${amount.to_i32()} $unit$suffix", mut out)
+}
+
+test "effort choices preserve the TypeScript ranking" {
+    let choices = std.bytes.of_str("high\nmedium\nlow")
+    assert lightest_effort(choices) == 1
+    assert check_effort(choices) == 1
+    assert lighter_effort(choices, std.bytes.of_str("high")) == 2
+    assert lighter_effort(choices, std.bytes.of_str("low")) == 2
+    assert lighter_effort(std.bytes.of_str("high\nmax"), std.bytes.of_str("medium")) == 0
+}
+
+test "model retry delay uses the same rounded units" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = format_retry_delay(61000, mut out)
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "about 2 minutes"
+    let length = format_retry_delay(0, mut out)
+    assert length == 0
+}

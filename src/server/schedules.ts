@@ -36,6 +36,7 @@ import { ianaTimeZone } from './preferences.ts';
 import { lockKey } from './locks.ts';
 import { awakeMs } from './awake.ts';
 import { firstBrief, morningBriefCron, type ScheduleDefaultKey } from '../shared/morning-brief.ts';
+import { blood } from '../shared/blood.ts';
 import {
   hasOwnerInstructions,
   mergeOwnerInstructions,
@@ -265,19 +266,11 @@ function preview(text: string) {
 }
 
 function cadenceOf(kind: string, cron: string | null | undefined) {
-  const [minute, hour, day, month, weekday] = cron?.trim().split(/\s+/) ?? [];
-  const numeric = (value: string | undefined) => value !== undefined && /^\d+$/.test(value);
-  let cadence: 'once' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom' = 'custom';
-  if (kind === 'once') cadence = 'once';
-  else if (numeric(minute) && month === '*') {
-    if (hour === '*' && day === '*' && weekday === '*') cadence = 'hourly';
-    else if (numeric(hour)) {
-      if (day === '*' && weekday === '*') cadence = 'daily';
-      else if (day === '*' && numeric(weekday)) cadence = 'weekly';
-      else if (numeric(day) && weekday === '*') cadence = 'monthly';
-    }
-  }
-  return cadence;
+  return (
+    (['custom', 'once', 'hourly', 'daily', 'weekly', 'monthly'] as const)[
+      blood.number('server_cadence', kind, cron ?? '')
+    ] ?? 'custom'
+  );
 }
 
 function scheduleAnalytics(row: ScheduleRow) {

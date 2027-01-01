@@ -204,7 +204,7 @@ export const stopSignal = () => {
   return arrival;
 };
 
-const burstCoalesceMs = (() => {
+const burstOverride = (() => {
   const raw = process.env.NOD_BURST_COALESCE_MS;
   if (raw !== undefined) {
     const parsed = Number(raw);
@@ -215,7 +215,7 @@ const burstCoalesceMs = (() => {
     process.execArgv.includes('--test') ||
     process.argv.some((arg) => /(?:^|\/)tests\//.test(arg) || arg.endsWith('.test.ts'))
     ? 0
-    : 900;
+    : undefined;
 })();
 
 const delayedDrains = new Map<string, ReturnType<typeof setTimeout>>();
@@ -234,6 +234,7 @@ function scheduleDelayedWake(threadId: string, startAfter: Date) {
 }
 
 async function burstSettled(
+  windowMs: number,
   turnId: string,
   sessionId: string,
   channel: string,
@@ -243,7 +244,7 @@ async function burstSettled(
     const { rows } = await pool.query<{ wait: number }>(
       `SELECT ($4-EXTRACT(EPOCH FROM clock_timestamp()-max(created_at))*1000)::float8 AS wait FROM turns
        WHERE owner_id=$1 AND (id=$2 OR (session_id=$3 AND channel=$5 AND status='queued' AND source='user'))`,
-      [ownerId, turnId, sessionId, burstCoalesceMs, channel],
+      [ownerId, turnId, sessionId, windowMs, channel],
     );
     if (rows[0]!.wait <= 0) return;
     await delay(rows[0]!.wait, undefined, { signal });
@@ -3352,14 +3353,17 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
               ).rowCount,
             )));
     if (routeError) throw routeError;
+    const windowMs =
+      burstOverride ??
+      (turn.channel === 'web' || turn.channel?.startsWith('whatsapp:') ? 150 : 900);
     const gathersBurst =
-      burstCoalesceMs > 0 &&
+      windowMs > 0 &&
       turn.source === 'user' &&
       !turn.background &&
       turn.session_id === (turn.bot_id ?? threadId);
     const followUps = async () => {
       if (!turn.parent_turn_id && !String(turn.source_id ?? '').startsWith('reaction-reply:'))
-        await burstSettled(turnId, turn.session_id, turn.channel, signal);
+        await burstSettled(windowMs, turnId, turn.session_id, turn.channel, signal);
       const extra = await takeQueuedMessages(turnId, turn.session_id, turn.channel);
       if (!extra.length) return;
       const currentMessageId = extra.at(-1)!.id;

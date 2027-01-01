@@ -11,6 +11,29 @@ import './scripts/css-imports.mjs';
 
 const brotli = promisify(brotliCompress);
 
+function bloodAsset(): Plugin {
+  return {
+    name: 'nod-blood',
+    apply: 'build',
+    enforce: 'pre',
+    async load(id) {
+      if (id.endsWith('/shared/blood.ts'))
+        return { code: await readFile(id, 'utf8'), moduleSideEffects: false };
+      if (!id.endsWith('/shared/blood.generated.ts')) return;
+      const { default: source } = await import('./src/shared/blood.generated.ts');
+      const ref = this.emitFile({
+        type: 'asset',
+        name: 'nod.wasm',
+        source: Buffer.from(source, 'base64'),
+      });
+      return {
+        code: `export default await WebAssembly.compileStreaming(fetch(import.meta.ROLLUP_FILE_URL_${ref}));`,
+        moduleSideEffects: false,
+      };
+    },
+  };
+}
+
 function startupAssets(): Plugin {
   return {
     name: 'nod-startup-assets',
@@ -64,6 +87,11 @@ function startupAssets(): Plugin {
       page.source = page.source.replace('/theme-init.js', '/' + this.getFileName(theme));
     },
     async writeBundle({ dir }, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (dir && file.type === 'asset' && file.fileName.endsWith('.wasm'))
+          await writeFile(join(dir, file.fileName + '.br'), await brotli(file.source));
+      }
+      const wasm = Object.keys(bundle).filter((key) => key.endsWith('.wasm'));
       const compressedSizes = new Map<string, number>();
       const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
       function entryFiles(page: string) {
@@ -90,6 +118,7 @@ function startupAssets(): Plugin {
           const file = bundle[key];
           if (file.type !== 'chunk') continue;
           for (const dependency of file.imports) files.add(dependency);
+          for (const asset of wasm) if (file.code.includes(asset)) files.add(asset);
           for (const css of file.viteMetadata?.importedCss ?? []) files.add(css);
         }
         await Promise.all(
@@ -154,7 +183,7 @@ function startupAssets(): Plugin {
 export default defineConfig(({ mode }) => {
   const desktop = mode === 'desktop';
   return {
-    plugins: [react(), !desktop && startupAssets()],
+    plugins: [react(), bloodAsset(), !desktop && startupAssets()],
     worker: { format: 'es' },
     server: { host: '127.0.0.1', port: 4310, strictPort: true },
     build: {
@@ -169,6 +198,11 @@ export default defineConfig(({ mode }) => {
           : {
               codeSplitting: {
                 groups: [
+                  {
+                    name: 'blood',
+                    priority: 300,
+                    test: /[\\/]shared[\\/]blood(?:\.generated)?\.ts$/,
+                  },
                   {
                     name: 'react',
                     tags: ['$initial'],

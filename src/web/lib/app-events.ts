@@ -44,6 +44,7 @@ export function subscribeAppEvents(
     clearTimeout(silence);
     source?.close();
     feedbackClient.sources = feedbackClient.sources.filter((item) => item !== source);
+    source = undefined;
   }
   function wake() {
     if (!current()) return;
@@ -109,24 +110,23 @@ export function subscribeAppEvents(
   }
   function onVisibility() {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-    if (Date.now() - lastHeardAt >= silentAfter) restart();
+    if (Date.now() - lastHeardAt >= 17_000) restart();
     else wake();
   }
   if (typeof window !== 'undefined') {
-    window.addEventListener('online', wake);
+    window.addEventListener('online', restart);
     if (typeof document !== 'undefined')
       document.addEventListener('visibilitychange', onVisibility);
   }
   function dispose() {
     disposed = true;
     if (typeof window !== 'undefined') {
-      window.removeEventListener('online', wake);
+      window.removeEventListener('online', restart);
       if (typeof document !== 'undefined')
         document.removeEventListener('visibilitychange', onVisibility);
     }
     clearRetry();
     release();
-    source = undefined;
     unsubscribe();
   }
   const unsubscribe = sessionStore.subscribe(() => {

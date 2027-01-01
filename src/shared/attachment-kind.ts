@@ -1,3 +1,5 @@
+import { blood } from './blood.ts';
+
 export type AttachmentKind =
   | 'image'
   | 'sticker'
@@ -89,6 +91,8 @@ function kindFromType(type: string): AttachmentKind | null {
 
 export function attachmentKind(mimeType: string, name = ''): AttachmentKind | null {
   const type = mimeType.split(';', 1)[0].trim().toLowerCase();
+  if (import.meta.env?.SSR !== false)
+    return (blood.text('validator_attachment_kind', type, name) || null) as AttachmentKind | null;
   if (/\.n8n\.json$/i.test(name)) return 'n8n-workflow';
   const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '';
   const declaredKind = kindFromType(type);

@@ -1,0 +1,196 @@
+namespace nod
+
+priv fn equal_ascii(value: [u8], expected: str) -> bool {
+    if value.len() != expected.len() { return false }
+    for i in 0..value.len() {
+        if std.text.ascii_lower(value[i]) != std.text.ascii_lower(expected.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn starts_ascii(value: [u8], expected: str) -> bool {
+    if value.len() < expected.len() { return false }
+    equal_ascii(value[0..expected.len()], expected)
+}
+
+priv fn ends_ascii(value: [u8], expected: str) -> bool {
+    value.len() >= expected.len() && equal_ascii(value[value.len() - expected.len()..], expected)
+}
+
+@export("validator_public_ipv4")
+pub fn public_ipv4(input: [u8]) -> i32 {
+    let values: Vec<u64> = []
+    let current: u64 = 0
+    let digits: u64 = 0
+    for byte in input {
+        if byte == '.' {
+            if digits == 0 || values.len() >= 4 { return 0 }
+            values.push(current)
+            current = 0
+            digits = 0
+        } else if byte >= '0' && byte <= '9' {
+            if digits >= 3 { return 0 }
+            current = current * 10 + (byte - '0').to_u64()
+            digits += 1
+        } else { return 0 }
+    }
+    if digits == 0 || values.len() != 3 { return 0 }
+    values.push(current)
+    for part in values { if part > 255 { return 0 } }
+    let a = values[0]
+    let b = values[1]
+    let c = values[2]
+    if a == 0 || a == 10 || a == 127 || a >= 224 ||
+        (a == 100 && b >= 64 && b <= 127) ||
+        (a == 169 && b == 254) ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && ((b == 0 && (c == 0 || c == 2)) || b == 168 || (b == 88 && c == 99))) ||
+        (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
+        (a == 203 && b == 0 && c == 113) { return 0 }
+    1
+}
+
+priv fn kind_from_type(value: [u8]) -> str {
+    if equal_ascii(value, "application/x-tgsticker") { return "sticker" }
+    if starts_ascii(value, "image/") {
+        return match std.text.ascii_lower_str(std.text.from_utf8_lossy(value[6..])) {
+            "png" | "jpeg" | "webp" | "gif" | "avif" | "bmp" | "svg+xml" => "image",
+            _ => ""
+        }
+    }
+    if starts_ascii(value, "audio/") {
+        return match std.text.ascii_lower_str(std.text.from_utf8_lossy(value[6..])) {
+            "mpeg" | "wav" | "x-wav" | "webm" | "ogg" | "mp4" | "aac" | "flac" | "x-m4a" => "audio",
+            _ => ""
+        }
+    }
+    if starts_ascii(value, "video/") {
+        return match std.text.ascii_lower_str(std.text.from_utf8_lossy(value[6..])) {
+            "mp4" | "webm" | "ogg" | "quicktime" => "video",
+            _ => ""
+        }
+    }
+    if equal_ascii(value, "application/pdf") { return "pdf" }
+    if equal_ascii(value, "text/markdown") || equal_ascii(value, "text/x-markdown") { return "markdown" }
+    if equal_ascii(value, "text/html") || equal_ascii(value, "application/xhtml+xml") { return "html" }
+    if equal_ascii(value, "text/csv") || equal_ascii(value, "application/csv") || equal_ascii(value, "text/tab-separated-values") { return "csv" }
+    if equal_ascii(value, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") ||
+        equal_ascii(value, "application/vnd.ms-excel") || equal_ascii(value, "application/vnd.ms-excel.sheet.macroenabled.12") ||
+        equal_ascii(value, "application/vnd.oasis.opendocument.spreadsheet") { return "spreadsheet" }
+    if equal_ascii(value, "application/vnd.openxmlformats-officedocument.wordprocessingml.document") { return "document" }
+    if equal_ascii(value, "application/vnd.openxmlformats-officedocument.presentationml.presentation") { return "presentation" }
+    if equal_ascii(value, "application/zip") || equal_ascii(value, "application/x-zip-compressed") { return "archive" }
+    if starts_ascii(value, "text/") || equal_ascii(value, "application/json") || equal_ascii(value, "application/ld+json") ||
+        equal_ascii(value, "application/xml") || equal_ascii(value, "application/yaml") || equal_ascii(value, "application/yml") ||
+        equal_ascii(value, "application/x-yaml") || equal_ascii(value, "application/javascript") || equal_ascii(value, "application/x-sh") ||
+        equal_ascii(value, "application/sql") || equal_ascii(value, "application/toml") { return "text" }
+    ""
+}
+
+priv fn extension_kind(extension: [u8]) -> str {
+    if equal_ascii(extension, "tgs") { return "sticker" }
+    if equal_ascii(extension, "pdf") { return "pdf" }
+    if equal_ascii(extension, "md") || equal_ascii(extension, "markdown") || equal_ascii(extension, "mdx") { return "markdown" }
+    if equal_ascii(extension, "html") || equal_ascii(extension, "htm") { return "html" }
+    if equal_ascii(extension, "csv") || equal_ascii(extension, "tsv") { return "csv" }
+    if equal_ascii(extension, "xlsx") || equal_ascii(extension, "xlsm") || equal_ascii(extension, "xls") || equal_ascii(extension, "ods") { return "spreadsheet" }
+    if equal_ascii(extension, "docx") { return "document" }
+    if equal_ascii(extension, "pptx") { return "presentation" }
+    if equal_ascii(extension, "zip") { return "archive" }
+    if equal_ascii(extension, "mp4") || equal_ascii(extension, "m4v") || equal_ascii(extension, "mov") || equal_ascii(extension, "webm") || equal_ascii(extension, "ogv") { return "video" }
+    if equal_ascii(extension, "mp3") || equal_ascii(extension, "wav") || equal_ascii(extension, "m4a") || equal_ascii(extension, "aac") || equal_ascii(extension, "flac") || equal_ascii(extension, "ogg") || equal_ascii(extension, "oga") || equal_ascii(extension, "opus") { return "audio" }
+    if equal_ascii(extension, "png") || equal_ascii(extension, "jpg") || equal_ascii(extension, "jpeg") || equal_ascii(extension, "webp") || equal_ascii(extension, "gif") || equal_ascii(extension, "avif") || equal_ascii(extension, "bmp") || equal_ascii(extension, "svg") { return "image" }
+    let text_extensions = "txt log json jsonl ndjson xml yaml yml toml ini cfg conf env js mjs cjs jsx ts tsx py rb go rs java kt kts swift c h cc cpp hpp cs php sh bash zsh fish ps1 sql css scss sass less graphql gql vue svelte r lua pl dart scala ex exs erl hs clj tf hcl proto diff patch srt vtt ics vcf rst tex bib"
+    for item in text_extensions.split(" ") { if equal_ascii(extension, item) { return "text" } }
+    ""
+}
+
+@export("validator_attachment_kind")
+pub fn attachment_kind(mime: [u8], name: [u8], mut out: [u8]) -> i32 {
+    let type_end: u64 = 0
+    while type_end < mime.len() && mime[type_end] != ';' { type_end += 1 }
+    let declared = kind_from_type(mime[0..type_end])
+    let extension: [u8] = []
+    let dot = name.len()
+    for i in 0..name.len() { if name[i] == '.' { dot = i } }
+    if dot + 1 < name.len() {
+        let valid = true
+        for i in dot + 1..name.len() { if !((name[i] >= 'a' && name[i] <= 'z') || (name[i] >= 'A' && name[i] <= 'Z') || (name[i] >= '0' && name[i] <= '9')) { valid = false } }
+        if valid { extension = name[dot + 1..] }
+    }
+    let ext = extension_kind(extension)
+    let result = if ends_ascii(name, ".n8n.json") { "n8n-workflow" } else if declared == "audio" && ext == "video" { declared } else if !ext.is_empty() { ext } else { declared }
+    write_text(result, mut out)
+}
+
+priv fn code_end(input: [u8], start: u64) -> u64 {
+    let end = start
+    while end < input.len() && std.text.is_ascii_digit(input[end]) { end += 1 }
+    if end - start == 3 || end - start == 4 { end } else { start }
+}
+
+@export("validator_security_code")
+pub fn security_code(input: [u8], mut out: [u8]) -> i32 {
+    let bare = code_end(input, 0)
+    if bare > 0 {
+        let tail = input[bare..]
+        if tail.is_empty() || equal_ascii(tail, "!") || equal_ascii(tail, ".") ||
+            equal_ascii(tail, " !") || equal_ascii(tail, " .") {
+            return write_text(input[0..bare], mut out)
+        }
+    }
+    let found: u64 = 0
+    let size: u64 = 0
+    for i in 0..input.len() {
+        if i > 0 && (std.text.is_ascii_alnum(input[i - 1]) || input[i - 1] == '_') { continue }
+        let rest = input[i..]
+        let pos = if starts_ascii(rest, "security code") { i + 13 }
+            else if starts_ascii(rest, "cvv") || starts_ascii(rest, "cvc") { i + 3 }
+            else { continue }
+        if starts_ascii(input[pos..], " is") { pos += 3 }
+        let space = pos < input.len() && input[pos] == ' '
+        if space { pos += 1 }
+        if pos < input.len() && (input[pos] == ':' || input[pos] == '=') {
+            pos += 1
+            if pos < input.len() && input[pos] == ' ' { pos += 1 }
+        } else if !space { continue }
+        let end = code_end(input, pos)
+        if end == pos { continue }
+        if size > 0 { return 0 }
+        found = pos
+        size = end - pos
+    }
+    write_text(input[found..found + size], mut out)
+}
+
+test "public IPv4 blocks reserved ranges and accepts public addresses" {
+    assert public_ipv4(std.bytes.of_str("8.8.8.8")) == 1
+    assert public_ipv4(std.bytes.of_str("10.0.0.1")) == 0
+    assert public_ipv4(std.bytes.of_str("192.168.1.1")) == 0
+    assert public_ipv4(std.bytes.of_str("1.2.3.256")) == 0
+    assert public_ipv4(std.bytes.of_str("01.2.3.4")) == 1
+}
+
+test "attachment kind prefers extension except audio video conflict" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = attachment_kind(std.bytes.of_str("application/octet-stream"), std.bytes.of_str("photo.JPG"), mut out)
+    assert length == 5
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "image"
+    let length = attachment_kind(std.bytes.of_str("audio/mpeg"), std.bytes.of_str("clip.mp4"), mut out)
+    assert length == 5
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "audio"
+    let length = attachment_kind(std.bytes.of_str("application/json"), std.bytes.of_str("flow.n8n.json"), mut out)
+    assert length == 12
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "n8n-workflow"
+}
+
+test "security code accepts bare and uniquely labeled codes" {
+    let out = Vec.filled<u8>(32, 0)
+    let length = security_code(std.bytes.of_str("1234!"), mut out)
+    assert length == 4
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "1234"
+    let length = security_code(std.bytes.of_str("CVV: 987"), mut out)
+    assert length == 3
+    assert std.text.from_utf8_lossy(out[0..length.to_u64()]) == "987"
+    assert security_code(std.bytes.of_str("cvv 123 and cvc 456"), mut out) == 0
+}

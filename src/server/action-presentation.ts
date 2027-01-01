@@ -1,80 +1,21 @@
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { blood } from '../shared/blood.ts';
 import { shorten } from '../shared/text.ts';
 
-const apps: Record<string, string> = {
-  GMAIL: 'Gmail',
-  GOOGLECALENDAR: 'Google Calendar',
-  GOOGLESHEETS: 'Google Sheets',
-  GOOGLEDOCS: 'Google Docs',
-  GOOGLEDRIVE: 'Google Drive',
-  SLACK: 'Slack',
-  NOTION: 'Notion',
-  LINEAR: 'Linear',
-  COMPUTER: 'Computer use',
-  CHROME: 'Your Chrome',
-};
-
 export function actionTitle(action: string) {
-  if (action === 'NOD_read_source') return { app: '', label: 'Read source observations' };
-  if (action === 'CONNECTED_HTTP') return { app: '', label: 'Call a connected API' };
-  if (action === 'CONNECTED_MCP_CALL') return { app: '', label: 'Run a tool on a connected app' };
-  if (action === 'CONNECTED_CLI') return { app: '', label: 'Run a connected command line tool' };
-  if (action.startsWith('LOCAL_FILES_'))
-    return {
-      app: 'Local files',
-      label: action.slice('LOCAL_FILES_'.length).replaceAll('_', ' ').toLowerCase(),
-    };
-  const [app, ...words] = action.split('_');
-  return {
-    app: apps[app!] ?? `${app![0]}${app!.slice(1).toLowerCase()}`,
-    label: words.join(' ').toLowerCase(),
-  };
+  const [app, label] = JSON.parse(blood.text('action_title', action)) as [string, string];
+  return { app, label };
 }
 
-const nodActions: Array<[string, string]> = [
-  ['NOD_browser', 'Continue in Nod’s browser'],
-  ['NOD_vault_allow', 'Use a saved sign-in'],
-  ['NOD_limits_update', 'Change spending limits'],
-  ['NOD_skill_add', 'Add a skill'],
-  ['NOD_bug_report_send', 'Send a bug report to the Nod team'],
-  ['NOD_model_select', 'Change the model'],
-  ['NOD_bot_create', 'Create a bot'],
-  ['NOD_bot_update', 'Change a bot'],
-  ['NOD_bot_delete', 'Delete a bot'],
-  ['NOD_notification_preferences_update', 'Change Nod settings'],
-  ['NOD_schedule_pause', 'Pause a schedule'],
-  ['NOD_schedule_cancel', 'Pause a schedule'],
-  ['NOD_schedule_create', 'Create a schedule'],
-  ['NOD_schedule_', 'Change a schedule'],
-  ['NOD_memory_', 'Change memory'],
-  ['NOD_rules', 'Change your rules'],
-  ['NOD_', 'Change a Nod setting'],
-];
-
 export function approvalTitle(action: string) {
-  if (action === 'GMAIL_DELETE_MESSAGE')
-    return { title: 'Delete an email permanently', app: 'Gmail', slug: 'gmail' };
-  if (action === 'GMAIL_DELETE_DRAFT')
-    return { title: 'Delete an unsent draft permanently', app: 'Gmail', slug: 'gmail' };
-  const nod = nodActions.find(([prefix]) => action.startsWith(prefix));
-  if (nod) return { title: nod[1], app: '', slug: '' };
-  const mcp = action.startsWith('mcp__');
-  const { app, label } = mcp
-    ? {
-        app: '',
-        label: action
-          .split('__')
-          .slice(2)
-          .join(' ')
-          .replace(/[_\s]+/g, ' ')
-          .trim(),
-      }
-    : actionTitle(action);
-  const title = label ? `${label[0]!.toUpperCase()}${label.slice(1)}` : 'Run an action';
-  if (mcp || action.startsWith('CONNECTED_')) return { title, app: '', slug: '' };
-  return { title, app, slug: action.split('_')[0]!.toLowerCase() };
+  const [title, app, slug] = JSON.parse(blood.text('approval_title', action)) as [
+    string,
+    string,
+    string,
+  ];
+  return { title, app, slug };
 }
 
 export function gmailMessageTarget(result: unknown, expectedId: string) {
@@ -302,16 +243,7 @@ function words(value: unknown): string[] {
 }
 
 function listed(values: string[]) {
-  const kept: string[] = [];
-  let length = 0;
-  for (const value of values) {
-    if (kept.length && length + value.length > 500) break;
-    kept.push(value);
-    length += value.length + 2;
-  }
-  const rest = values.length - kept.length;
-  const text = kept.join(', ');
-  return rest ? `${text} and ${rest} more` : text;
+  return blood.text('action_listed', JSON.stringify(values));
 }
 
 function plainText(html: string) {
@@ -507,7 +439,7 @@ const host = (origin: unknown) => {
 const quoted = (text: string) => `“${shorten(text, 80)}”`;
 
 const dollarsOrNone = (value: unknown, label: string) =>
-  value === null ? `no ${label}` : `${label} $${String(value)}`;
+  blood.text('action_dollars_or_none', String(value), label, Number(value === null));
 
 export function objectIds(value: unknown, key = 'id') {
   const ids = new Set<string>();

@@ -1,4 +1,5 @@
 import { modelProviderNames } from './models.ts';
+import { blood } from './blood.ts';
 
 export interface ModelFailureSummary {
   kind:
@@ -26,6 +27,8 @@ const billingUrls: Record<string, string> = {
 };
 
 function formatRetryDelay(retryAfterMs?: number) {
+  if (import.meta.env?.SSR !== false)
+    return retryAfterMs ? blood.text('nod_model_format_retry_delay', retryAfterMs) : '';
   const seconds = (retryAfterMs ?? 0) / 1000;
   if (!seconds) return '';
   const amount =

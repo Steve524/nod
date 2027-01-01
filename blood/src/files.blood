@@ -1,0 +1,40 @@
+namespace nod
+
+@export("text_file_name")
+pub fn file_name(input: [u8], mut out: [u8]) -> i32 {
+    let limit: u64 = 255 - 37
+    if input.len() <= limit { return write_text(input, mut out) }
+    let name = std.text.from_utf8_lossy(input)
+    let dot = name.rfind(".") ?? 0
+    let extension = ""
+    if dot > 0 && name.len() - dot <= 48 {
+        let units: u64 = 0
+        for c in name[dot..name.len()].clone().chars() {
+            units += if c > 65535 { 2 } else { 1 }
+        }
+        if units <= 16 { extension.push(name[dot..name.len()].clone()) }
+    }
+    let end = name.floor_char_boundary(limit - extension.len())
+    let result = name[0..end].clone()
+    result.push(extension)
+    write_text(result, mut out)
+}
+
+@export("text_file_mime")
+pub fn file_mime(input: [u8], mut out: [u8]) -> i32 {
+    let name = std.text.from_utf8_lossy(input)
+    let dot = name.rfind(".") ?? name.len()
+    let ext = std.text.ascii_lower_str(name[dot..name.len()].clone())
+    let mime = match ext {
+        ".webm" => "audio/webm",
+        ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".txt" | ".md" | ".markdown" | ".csv" | ".json" | ".vcf" | ".pdf" |
+        ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".avif" | ".bmp" | ".svg" |
+        ".mp3" | ".wav" | ".ogg" | ".m4a" | ".aac" | ".flac" | ".mp4" | ".ogv" |
+        ".html" | ".htm" => std.mime.from_extension(ext) ?? "application/octet-stream",
+        _ => "application/octet-stream"
+    }
+    write_text(mime, mut out)
+}
