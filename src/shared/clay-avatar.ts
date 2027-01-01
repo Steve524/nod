@@ -1,3 +1,5 @@
+import { blood } from './blood.ts';
+
 const foldedCharacters = [
   'drop',
   'ball',
@@ -104,11 +106,23 @@ const colorSet = new Set<string>(clayColors);
 const formerBuddy = 'nod-buddy';
 const formerAccessory = /^[hfb]=[a-z]+$/;
 
+const folded = foldedCharacters.join(':');
+const colors = clayColors.join(':');
+
+function parseAvatar(value: string, allowNod: boolean): ClayAvatarConfig | null {
+  const result = blood.text('text_clay_avatar', value, folded, colors, Number(allowNod));
+  if (!result) return null;
+  if (result === 'buddy') return buddyClayAvatar;
+  const [character, color] = result.split(':') as [ClayCharacter, ClayColor];
+  return { character, color };
+}
+
 export function formatClayAvatar(config: ClayAvatarConfig): string {
   return `clay:${config.character}:${config.color}`;
 }
 
 export function parseClayAvatar(value: string): ClayAvatarConfig | null {
+  if (import.meta.env?.SSR !== false) return parseAvatar(value, false);
   if (value === formerBuddy) return buddyClayAvatar;
   if (!value.startsWith('clay:')) return null;
   const [, saved, color, ...rest] = value.split(':');
@@ -122,6 +136,7 @@ export function parseClayAvatar(value: string): ClayAvatarConfig | null {
 }
 
 export function parseNodClayAvatar(value = ''): ClayAvatarConfig {
+  if (import.meta.env?.SSR !== false) return parseAvatar(value, true) ?? defaultNodClayAvatar;
   const [kind, character, color = ''] = value.split(':');
   if (kind === 'clay' && character === 'nod' && colorSet.has(color))
     return { character, color: color as ClayColor };
@@ -145,8 +160,16 @@ export const defaultBotClayPresets: readonly string[] = [
 ].map((preset) => `clay:${preset}`);
 
 export function pickBotClayAvatar(usedAvatars: readonly string[]): string {
-  const used = new Set(usedAvatars);
-  const free = defaultBotClayPresets.filter((preset) => !used.has(preset));
-  const choices = free.length ? free : defaultBotClayPresets;
-  return choices[Math.floor(Math.random() * choices.length)]!;
+  if (import.meta.env?.SSR === false) {
+    const used = new Set(usedAvatars);
+    const free = defaultBotClayPresets.filter((preset) => !used.has(preset));
+    const choices = free.length ? free : defaultBotClayPresets;
+    return choices[Math.floor(Math.random() * choices.length)]!;
+  }
+  return blood.text(
+    'text_pick_clay_avatar',
+    JSON.stringify(usedAvatars),
+    defaultBotClayPresets.join('\n'),
+    Math.random(),
+  );
 }

@@ -1,0 +1,59 @@
+namespace nod
+
+priv fn avatar_character(saved: str, value: str, folded: Vec<str>) -> str {
+    match saved {
+        "buddy" | "phantom" => saved.clone(),
+        "sphere" => "ball",
+        "diamond" | "crystal-kite" | "crystal-scoop-wide" => "crystal",
+        "clover" => "flower",
+        "bear" => "dog",
+        "penguin-2" => "penguin",
+        "pixel-heart" => "heart",
+        "pixel-cat" => "cat",
+        "blob" | "pill" | "bolt" | "star" | "cube" | "hexagon" | "triangle" |
+        "robot" | "pet" | "rover" | "computer" | "ufo-2" | "helmet" | "mushroom" |
+        "floppy" | "elephant" | "octopus" | "hedgehog" | "phone" | "tv" | "monitor" |
+        "handheld" | "top" | "unicycle" | "floppy-bot" | "cloud" | "invader" |
+        "pixel-skull" | "pixel-slime" | "pixel-rocket" | "pixel-cactus" |
+        "pixel-potion" | "pixel-star" => folded[std.hash.fnv1a32(value).to_u64() % folded.len()].clone(),
+        _ => if folded.contains(saved) { saved.clone() } else { "" },
+    }
+}
+
+priv fn avatar_accessory(part: str) -> bool {
+    if part.len() < 3 || part.byte(1) != '=' { return false }
+    let kind = part.byte(0)
+    if kind != 'h' && kind != 'f' && kind != 'b' { return false }
+    for i in 2..part.len() {
+        if part.byte(i) < 'a' || part.byte(i) > 'z' { return false }
+    }
+    true
+}
+
+@export("text_clay_avatar")
+pub fn clay_avatar(input: [u8], characters: [u8], colors: [u8], nod_allowed: i32, mut out: [u8]) -> i32 {
+    let value = std.text.from_utf8_lossy(input)
+    if value == "nod-buddy" { return write_text("buddy", mut out) }
+    if !value.starts_with("clay:") { return 0 }
+    let parts = std.text.splitn(value, ":", 7)
+    if parts.len() < 3 || !std.text.from_utf8_lossy(colors).split(":").contains(parts[2]) { return 0 }
+    if nod_allowed != 0 && parts[1] == "nod" { return write_text("nod:${parts[2]}", mut out) }
+    if parts.len() > 6 { return 0 }
+    for i in 3..parts.len() {
+        if !avatar_accessory(parts[i]) { return 0 }
+    }
+    let folded = std.text.from_utf8_lossy(characters).split(":")
+    let character = avatar_character(parts[1], value, folded)
+    if character.is_empty() { return 0 }
+    write_text("$character:${parts[2]}", mut out)
+}
+
+@export("text_pick_clay_avatar")
+pub fn pick_clay_avatar(input: [u8], presets: [u8], random: f64, mut out: [u8]) -> i32 {
+    let used = std.json.decode<Vec<str>>(std.text.from_utf8_lossy(input)) ?? []
+    let all = std.text.from_utf8_lossy(presets).split("\n")
+    let free = all.filter { preset => !used.contains(preset) }
+    let choices = if free.is_empty() { all } else { free }
+    let index = (random * choices.len().to_f64()).to_u64()
+    write_text(choices[index], mut out)
+}

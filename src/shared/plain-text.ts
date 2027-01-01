@@ -9,8 +9,14 @@ const markdown = unified().use(remarkParse).use(remarkGfm);
 
 const blocks = new Set(['paragraph', 'heading', 'listItem', 'tableCell', 'blockquote', 'break']);
 
+function collapse(text: string) {
+  return import.meta.env?.SSR === false
+    ? text.replace(/\s+/g, ' ').trim()
+    : blood.text('text_collapse', text);
+}
+
 export function plainText(source: string) {
-  if (isPlainParagraph(source)) return blood.text('text_collapse', source);
+  if (isPlainParagraph(source)) return collapse(source);
   const parts: string[] = [];
   const collect = (node: Nodes) => {
     if (node.type === 'text' || node.type === 'inlineCode') parts.push(node.value);
@@ -21,5 +27,5 @@ export function plainText(source: string) {
     if ('children' in node) node.children.forEach(collect);
   };
   collect(markdown.parse(source));
-  return blood.text('text_collapse', parts.join(''));
+  return collapse(parts.join(''));
 }

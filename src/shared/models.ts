@@ -194,6 +194,8 @@ export function boundedPrice(cost: ModelChoice['pricing'], confirmedFree = false
 }
 
 export function supportsLongCacheWrites(api: unknown) {
+  if (import.meta.env?.SSR === false)
+    return api === 'anthropic-messages' || api === 'bedrock-converse-stream';
   return typeof api === 'string' && blood.number('nod_model_supports_long_cache_writes', api) === 1;
 }
 

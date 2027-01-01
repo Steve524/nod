@@ -9,7 +9,10 @@ let module: WebAssembly.Module | undefined;
 let instance: Kernel | undefined;
 
 function load() {
-  module ??= new WebAssembly.Module(Uint8Array.from(atob(source), (c) => c.charCodeAt(0)));
+  module ??=
+    typeof source === 'string'
+      ? new WebAssembly.Module(Uint8Array.from(atob(source), (c) => c.charCodeAt(0)))
+      : source;
   const exports = new WebAssembly.Instance(module).exports as Kernel;
   exports.__wasm_call_ctors?.();
   return exports;

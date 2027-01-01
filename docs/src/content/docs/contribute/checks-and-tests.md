@@ -32,7 +32,9 @@ pnpm exec tsx --test tests/approvals.test.ts
 
 ## Change Blood code
 
-Nod runs the same Blood functions in Node.js and the web app through WebAssembly. The compiled module ships in `src/shared/blood.generated.ts`, so running Nod doesn't require the compiler.
+Nod ships a compiled WebAssembly module in `src/shared/blood.generated.ts`, so running Nod doesn't require the Blood compiler. Node.js loads the embedded module. The production web build serves it as a separate, compressed asset for features such as app search.
+
+Keep the module off the sign-in, workspace and chat startup paths. Shared helpers needed during startup use TypeScript in the browser and Blood in Node.js. When you change one of those helpers, check both paths against the same inputs. The build counts any WebAssembly asset loaded by a startup script against that page's size limit.
 
 To edit the code under `blood/src`, install Blood 0.0.28 and LLVM with Clang and `wasm-ld`. From the repository root, run these checks and rebuild the module.
 

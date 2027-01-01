@@ -17,7 +17,7 @@ const compressBrotli = promisify(brotliCompress);
 const brotliOptions = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } };
 const gzipOptions = { level: 6 };
 const compressibleType =
-  /^(?:application\/(?:json|javascript)|text\/(?!event-stream)|image\/svg\+xml)/i;
+  /^(?:application\/(?:json|javascript|wasm)|text\/(?!event-stream)|image\/svg\+xml)/i;
 
 function preferredEncoding(header: unknown): 'br' | 'gzip' | null {
   const accept =
@@ -60,7 +60,7 @@ function varyEncoding(reply: FastifyReply) {
     reply.header('vary', `${varyText}, Accept-Encoding`);
 }
 
-const assetPath = /^\/assets\/[^/]+-[\w-]{8}\.(?:m?js|css|woff2)$/;
+const assetPath = /^\/assets\/[^/]+-[\w-]{8}\.(?:m?js|css|woff2|wasm)$/;
 
 export async function registerCompression(
   app: FastifyInstance,

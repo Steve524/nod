@@ -27,7 +27,17 @@ test('a verification code is held back in any wording or language and is the cod
   for (const text of ['MP3', 'meeting at 10:30', 'abc123def', 'no numbers here'])
     assert.deepEqual(classifyVerificationReply(text), { kind: 'ordinary' });
   assert.equal(securityCodeIn('1234'), '1234');
-  assert.equal(securityCodeIn('CVV: 123'), '123');
+  for (const text of [
+    'CVV: 123',
+    'CVV is 123',
+    'security  code is 123',
+    'SECURITY\u00a0code=123',
+    ' 123 ! ',
+  ])
+    assert.equal(securityCodeIn(text), '123');
+  assert.equal(securityCodeIn('cvc is: 1234'), '1234');
+  for (const text of ['cvv123', 'xcvv 123', '_cvc: 123', 'cvv 12345', 'cvv 123 and cvc 456'])
+    assert.equal(securityCodeIn(text), undefined);
 });
 
 test(

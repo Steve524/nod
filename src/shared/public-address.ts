@@ -1,7 +1,7 @@
-import { bloodIsPublicIpv4Address } from './validator-blood.ts';
+import { blood } from './blood.ts';
 
 export function isPublicIpv4Address(address: string): boolean {
-  return bloodIsPublicIpv4Address(address);
+  return blood.number('validator_public_ipv4', address) === 1;
 }
 
 const blockedHostSuffixes = ['.localhost', '.local', '.internal', '.home.arpa', '.lan'];

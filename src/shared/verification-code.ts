@@ -1,4 +1,4 @@
-import { bloodSecurityCodeIn } from './validator-blood.ts';
+import { blood } from './blood.ts';
 
 type VerificationReply =
   { kind: 'code'; code: string } | { kind: 'wrapped' } | { kind: 'invalid' } | { kind: 'ordinary' };
@@ -26,5 +26,11 @@ export function classifyVerificationReply(text: string): VerificationReply {
 }
 
 export function securityCodeIn(text: string) {
-  return bloodSecurityCodeIn(text);
+  if (import.meta.env?.SSR !== false)
+    return blood.text('validator_security_code', text.trim().replace(/\s+/g, ' ')) || undefined;
+  const bare = /^\s*(\d{3,4})\s*[.!]?\s*$/.exec(text)?.[1];
+  const labeled = [
+    ...text.matchAll(/\b(?:security\s+code|cvv|cvc)(?:\s+is)?(?:\s*[:=]\s*|\s+)(\d{3,4})(?!\d)/gi),
+  ].map((match) => match[1]);
+  return bare ?? (labeled.length === 1 ? labeled[0] : undefined);
 }
